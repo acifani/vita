@@ -1,0 +1,109 @@
+/// Conway's Game of Life and other life-like rules. A grid is one byte per cell, row by row, and
+/// every byte is `DEAD` or `ALIVE`.
+namespace vita
+
+pub const DEAD: u8 = 0
+pub const ALIVE: u8 = 1
+
+/// Bit n of `birth` is set if a dead cell with n live neighbours is born, and bit n of `survive`
+/// if a live one stays alive. See https://conwaylife.com/wiki/Life-like_cellular_automaton
+@derive(Copy, Eq, Show)
+pub struct Rule {
+    birth: u16
+    survive: u16
+}
+
+/// B3/S23
+pub const CONWAY: Rule = Rule { birth: 0x008, survive: 0x00c }
+/// B2/S
+pub const SEEDS: Rule = Rule { birth: 0x004, survive: 0x000 }
+/// B3678/S34678
+pub const DAY_AND_NIGHT: Rule = Rule { birth: 0x1c8, survive: 0x1d8 }
+
+/// The next state of a cell with `neighbours` live neighbours, from 0 to 8.
+pub fn Rule.next(rule: Rule, cell: u8, neighbours: u8) -> u8 {
+    let counts = if cell == ALIVE { rule.survive } else { rule.birth }
+    if (counts >> neighbours.to_u16()) & 1 == 1 { ALIVE } else { DEAD }
+}
+
+/// `Rule.next` for one kind of cell as a lookup table: lane n is the answer for n neighbours.
+priv fn lookup(rule: Rule, cell: u8) -> simd<u8, 16> {
+    let table: [u8; 16] = [0u8; 16]
+    for n in 0..9 { table[n] = rule.next(cell, n.to_u8()) }
+    std.simd.u8x16.from_array(table)
+}
+
+/// Writes the generation after `cells` into `next`. Cells past the edge count as dead.
+pub fn tick(cells: [u8], mut next: [u8], height: u64, width: u64, rule: Rule) {
+    let born = lookup(rule, DEAD)
+    let kept = lookup(rule, ALIVE)
+    // columns[c + 1] is the number of live cells in column c of the rows above, at and below the
+    // current one. The spare zero at each end stands for the columns past the edge.
+    let columns = Vec.filled<u8>(width + 2, 0)
+
+    for row in 0..height {
+        let start = row * width
+        sum_columns(cells, mut columns, row, height, width)
+
+        let col: u64 = 0
+        while col + 16 <= width {
+            let here = std.simd.u8x16.load(cells, start + col)
+            let around = std.simd.u8x16.load(columns, col)
+                + std.simd.u8x16.load(columns, col + 1)
+                + std.simd.u8x16.load(columns, col + 2)
+                - here
+            let alive = std.simd.u8x16.select(
+                here == std.simd.u8x16.splat(ALIVE),
+                std.simd.u8x16.swizzle(kept, around),
+                std.simd.u8x16.swizzle(born, around),
+            )
+            std.simd.u8x16.store(alive, mut next, start + col)
+            col += 16
+        }
+        while col < width {
+            let here = cells[start + col]
+            let around = columns[col] + columns[col + 1] + columns[col + 2] - here
+            next[start + col] = rule.next(here, around)
+            col += 1
+        }
+    }
+}
+
+/// Fills `columns[1..=width]` for `row`.
+priv fn sum_columns(cells: [u8], mut columns: [u8], row: u64, height: u64, width: u64) {
+    let start = row * width
+    let above = if row > 0 { cells[start - width..start] } else { cells[0..0] }
+    let below = if row + 1 < height { cells[start + width..start + 2 * width] } else { cells[0..0] }
+    let here = cells[start..start + width]
+
+    let col: u64 = 0
+    while col + 16 <= width {
+        let sum = std.simd.u8x16.load(here, col)
+        if above.len() > 0 { sum = sum + std.simd.u8x16.load(above, col) }
+        if below.len() > 0 { sum = sum + std.simd.u8x16.load(below, col) }
+        std.simd.u8x16.store(sum, mut columns, col + 1)
+        col += 16
+    }
+    while col < width {
+        let sum = here[col]
+        if above.len() > 0 { sum += above[col] }
+        if below.len() > 0 { sum += below[col] }
+        columns[col + 1] = sum
+        col += 1
+    }
+}
+
+/// Brings a dead cell to life, or the other way round.
+pub fn toggle(mut cells: [u8], width: u64, row: u64, col: u64) {
+    let i = row * width + col
+    cells[i] = if cells[i] == ALIVE { DEAD } else { ALIVE }
+}
+
+/// Turns random bytes into cells, so that roughly `population` percent of them are alive.
+pub fn populate(mut cells: [u8], population: u32) {
+    for cell in mut cells {
+        let number = cell >> 1
+        if number > 100 { number = number >> 1 }
+        cell = if number.to_u32() < population { ALIVE } else { DEAD }
+    }
+}
