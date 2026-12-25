@@ -59,7 +59,6 @@ func (d *DistributedUniverse) Neighbors(row, column uint32) uint8 {
 		for _, neighborColumn := range []int32{c - 1, c, c + 1} {
 			switch {
 			case neighborRow == r && neighborColumn == c:
-				// Skip checking the cell itself
 				continue
 			case neighborRow < 0 && neighborColumn < 0:
 				// TODO: check the universe above and to the left for 1 pixel?
@@ -68,9 +67,8 @@ func (d *DistributedUniverse) Neighbors(row, column uint32) uint8 {
 			case neighborRow >= int32(d.height) && neighborColumn < 0:
 				// TODO: check the universe below and to the left for 1 pixel?
 			case neighborRow >= int32(d.height) && neighborColumn >= int32(d.width):
-				// check the universe below and to the right for one pixel?
+				// TODO: check the universe below and to the right for 1 pixel?
 			case neighborRow < 0:
-				// check the universe above
 				if d.TopID == NullID {
 					continue
 				}
@@ -83,7 +81,6 @@ func (d *DistributedUniverse) Neighbors(row, column uint32) uint8 {
 					count++
 				}
 			case neighborRow >= int32(d.height):
-				// check the universe below
 				if d.BottomID == NullID {
 					continue
 				}
@@ -96,7 +93,6 @@ func (d *DistributedUniverse) Neighbors(row, column uint32) uint8 {
 					count++
 				}
 			case neighborColumn < 0:
-				// check the universe to the left
 				if d.LeftID == NullID {
 					continue
 				}
@@ -109,7 +105,6 @@ func (d *DistributedUniverse) Neighbors(row, column uint32) uint8 {
 					count++
 				}
 			case neighborColumn >= int32(d.width):
-				// check the universe to the right
 				if d.RightID == NullID {
 					continue
 				}
@@ -122,7 +117,6 @@ func (d *DistributedUniverse) Neighbors(row, column uint32) uint8 {
 					count++
 				}
 			default:
-				// check the current universe
 				neighborIdx := d.GetIndex(uint32(neighborRow), uint32(neighborColumn))
 				if d.Cell(neighborIdx) != Dead {
 					count++

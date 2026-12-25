@@ -1,0 +1,106 @@
+namespace vita
+
+fn grid(drawing: str) -> Vec<u8> {
+    let cells: Vec<u8> = []
+    for c in drawing.trim().chars() {
+        if c != '\n' { cells.push(if c == 'O' { ALIVE } else { DEAD }) }
+    }
+    cells
+}
+
+fn after(cells: Vec<u8>, height: u64, width: u64, rule: Rule) -> Vec<u8> {
+    let next = Vec.filled<u8>(cells.len(), DEAD)
+    tick(cells, mut next, height, width, rule)
+    next
+}
+
+/// The rule written out cell by cell, to check `tick` against.
+fn after_slowly(cells: Vec<u8>, height: u64, width: u64, rule: Rule) -> Vec<u8> {
+    let next: Vec<u8> = []
+    for row in 0..height {
+        for col in 0..width {
+            let around: u8 = 0
+            for r in 0..height {
+                for c in 0..width {
+                    let near = r + 1 >= row && r <= row + 1 && c + 1 >= col && c <= col + 1
+                    if near && (r != row || c != col) { around += cells[r * width + c] }
+                }
+            }
+            next.push(rule.next(cells[row * width + col], around))
+        }
+    }
+    next
+}
+
+test "a blinker turns and comes back" {
+    let flat = grid("...\nOOO\n...")
+    let tall = grid(".O.\n.O.\n.O.")
+    assert after(flat, 3, 3, CONWAY) == tall
+    assert after(tall, 3, 3, CONWAY) == flat
+}
+
+test "a glider moves one cell down and right in four generations" {
+    let cells = Vec.filled<u8>(400, DEAD)
+    place(mut cells, 20, 20, 5, 5, GLIDER)
+    let moved = Vec.filled<u8>(400, DEAD)
+    place(mut moved, 20, 20, 6, 6, GLIDER)
+    for _ in 0..4 { cells = after(cells, 20, 20, CONWAY) }
+    assert cells == moved
+}
+
+test "a pulsar repeats every three generations" {
+    let start = Vec.filled<u8>(400, DEAD)
+    place(mut start, 20, 20, 9, 9, PULSAR)
+    let cells = start.clone()
+    for _ in 0..2 {
+        cells = after(cells, 20, 20, CONWAY)
+        assert cells != start
+    }
+    assert after(cells, 20, 20, CONWAY) == start
+}
+
+test "tick agrees with the rule written out" (seed: u64, mut random: std.Tape) {
+    // Wide enough to cover both the 16 cells at a time and the leftovers.
+    let height = random.pick(6) + 1
+    let width = random.pick(40) + 1
+    let rules: [Rule; 3] = [CONWAY, SEEDS, DAY_AND_NIGHT]
+    let rule = rules[random.pick(3)]
+    let cells: Vec<u8> = []
+    for _ in 0..height * width { cells.push(random.pick(2).to_u8()) }
+    assert after(cells, height, width, rule) == after_slowly(cells, height, width, rule)
+}
+
+test "figures are cut off at the edges" {
+    let cells = Vec.filled<u8>(25, DEAD)
+    place(mut cells, 5, 5, 0, 0, GLIDER)
+    assert cells == grid(".O...\nOO...\n.....\n.....\n.....")
+
+    let cells = Vec.filled<u8>(25, DEAD)
+    place(mut cells, 5, 5, 4, 4, GLIDER)
+    assert cells == grid(".....\n.....\n.....\n....O\n.....")
+}
+
+test "toggle flips one cell" {
+    let cells = Vec.filled<u8>(9, DEAD)
+    toggle(mut cells, 3, 1, 2)
+    assert cells == grid("...\n..O\n...")
+    toggle(mut cells, 3, 1, 2)
+    assert cells == grid("...\n...\n...")
+}
+
+test "populate follows the percentage" {
+    let bytes: Vec<u8> = [0, 98, 100, 200, 202, 255]
+    let half = bytes.clone()
+    populate(mut half, 50)
+    // 0, 49, 50, 100, 50 and 63 once they are scaled to 0..=100.
+    let want: Vec<u8> = [1, 1, 0, 0, 0, 0]
+    assert half == want
+    populate(mut bytes, 0)
+    assert bytes == Vec.filled<u8>(6, DEAD)
+}
+
+test "every figure is a full square" {
+    // Every row but the last ends with a line break.
+    assert GLIDER.drawing.len() == GLIDER.size * (GLIDER.size + 1) - 1
+    assert PULSAR.drawing.len() == PULSAR.size * (PULSAR.size + 1) - 1
+}

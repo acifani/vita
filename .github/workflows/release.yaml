@@ -10,12 +10,24 @@ jobs:
 
     steps:
       - name: checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
+
+      # Each TinyGo release only works up to a certain Go version, so don't rely on the runner's Go.
+      - name: setup go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
 
       - name: setup tinygo
         uses: acifani/setup-tinygo@v3
         with:
-          tinygo-version: 0.40.1
+          tinygo-version: 0.45.0
+
+      # setup-blood has no release yet, so this pins a commit.
+      - name: setup blood
+        uses: acifani/setup-blood@ad1446db69e23a2badbdf54ec6f10f6fbffbdf04
+        with:
+          blood-version-file: blood/package.blood
 
       - name: build
         run: make build

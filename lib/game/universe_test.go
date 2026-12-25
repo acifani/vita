@@ -158,3 +158,22 @@ func TestUniverse(t *testing.T) {
 		}
 	})
 }
+
+func TestSetRectangleClipsAtTheEdges(t *testing.T) {
+	glider := Glider()
+
+	for _, tc := range []struct {
+		row, column uint32
+		expected    string
+	}{
+		{0, 0, ".O...\nOO...\n.....\n.....\n.....\n"},
+		{4, 4, ".....\n.....\n.....\n....O\n.....\n"},
+	} {
+		u := NewUniverse(5, 5)
+		u.SetRectangle(tc.row-glider.DeltaX(), tc.column-glider.DeltaY(), glider.Values())
+
+		if u.String() != tc.expected {
+			t.Errorf("Expected\n%s\ngot\n%s", tc.expected, u)
+		}
+	}
+}

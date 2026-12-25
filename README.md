@@ -1,9 +1,9 @@
 # vita
 
 Naive implementation of [Conway's Game](https://en.wikipedia.org/wiki/Conway%27s_Game_of_Life)
-of Life in WebAssembly+Golang
+of Life in WebAssembly, written twice: in Go and in [Blood](https://github.com/anomalyco/blood)
 
-Live demo: https://acifani.github.io/vita/
+Live demo: https://acifani.github.io/vita/. The **Engine** switch swaps Go for Blood in the middle of a game.
 
 ## Related
 

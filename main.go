@@ -1,259 +1,76 @@
+//go:build wasm
+
+// Command vita is the Go build of the game that the website runs. The page
+// calls the exported functions below and draws the cells itself, so nothing
+// here touches the DOM.
 package main
 
 import (
-	"math"
-	"strconv"
-	"syscall/js"
+	"unsafe"
 
 	"github.com/acifani/vita/lib/game"
 )
 
-const (
-	toggleAction = iota
-	gliderAction = iota
-	pulsarAction = iota
-)
-
-const (
-	cellSize   = 10
-	borderSize = 1
-)
-
 var (
-	universe       *game.Universe
-	ctx            js.Value
-	lastTick       float64
-	animationID           = -1
-	clickAction           = toggleAction
-	width, height  uint32 = 64, 64
-	livePopulation        = 50
-	renderingSpeed        = 50
+	universe *game.Universe
+	cells    []uint8 // where the page reads and writes the universe
+	rule     = game.Conway
 )
 
-func main() {
-	done := make(chan bool)
+func main() {}
 
-	universe = game.NewUniverse(width, height)
-	universe.Randomize(livePopulation)
-
-	window := js.Global()
-	document := window.Get("document")
-
-	canvas := setupCanvas()
-	ctx = canvas.Call("getContext", "2d")
-
-	gps := document.Call("getElementById", "gps")
-	ticks := float64(0)
-	renderingLoops := 0
-
-	// Rendering loop
-	var draw js.Func
-	draw = js.FuncOf(func(this js.Value, args []js.Value) interface{} {
-		renderingLoops = renderingLoops + 1
-		if renderingLoops > (5 - renderingSpeed) {
-			universe.Tick()
-			renderingLoops = 0
-
-			ticks = ticks + 1
-
-			if ticks >= 20 {
-				now := window.Get("performance").Call("now").Float()
-				elapsedMs := now - lastTick
-				lastTick = now
-				// Number of frames divided by the seconds that have passed
-				generationsPerSecond := ticks / (elapsedMs / 1000)
-				gps.Set("innerText", int(generationsPerSecond))
-				ticks = 0
-			}
-		}
-
-		drawCanvas()
-		animationID = window.Call("requestAnimationFrame", draw).Int()
-		return nil
-	})
-	defer draw.Release()
-
-	// Add event listeners
-
-	addEventListener("live-population", "change", func(this js.Value, args []js.Value) interface{} {
-		newValue := args[0].Get("target").Get("value").String()
-		livePopulation, _ = strconv.Atoi(newValue)
-		universe.Randomize(livePopulation)
-		return nil
-	})
-
-	addEventListener("rendering-speed", "change", func(this js.Value, args []js.Value) interface{} {
-		newValue := args[0].Get("target").Get("value").String()
-		renderingSpeed, _ = strconv.Atoi(newValue)
-		drawCanvas()
-		return nil
-	})
-
-	addEventListener("canvas", "click", func(this js.Value, args []js.Value) interface{} {
-		boundingRect := canvas.Call("getBoundingClientRect")
-		widthScale := canvas.Get("width").Int() / boundingRect.Get("width").Int()
-		heightScale := canvas.Get("height").Int() / boundingRect.Get("height").Int()
-		canvasX := (args[0].Get("clientX").Int() - boundingRect.Get("left").Int()) * widthScale
-		canvasY := (args[0].Get("clientY").Int() - boundingRect.Get("top").Int()) * heightScale
-		row := uint32(math.Floor(float64(canvasY) / (cellSize + borderSize)))
-		col := uint32(math.Floor(float64(canvasX) / (cellSize + borderSize)))
-
-		switch clickAction {
-		case gliderAction:
-			figure := game.Glider()
-			universe.SetRectangle(row-figure.DeltaX(), col-figure.DeltaY(), figure.Values())
-		case pulsarAction:
-			figure := game.Pulsar()
-			universe.SetRectangle(row-figure.DeltaX(), col-figure.DeltaY(), figure.Values())
-		default:
-			universe.ToggleCellAt(row, col)
-		}
-
-		drawCanvas()
-		return nil
-	})
-
-	addEventListener("toggle", "click", func(this js.Value, args []js.Value) interface{} {
-		clickAction = toggleAction
-		return nil
-	})
-
-	addEventListener("glider", "click", func(this js.Value, args []js.Value) interface{} {
-		clickAction = gliderAction
-		return nil
-	})
-
-	addEventListener("pulsar", "click", func(this js.Value, args []js.Value) interface{} {
-		clickAction = pulsarAction
-		return nil
-	})
-
-	addEventListener("conway", "click", func(this js.Value, args []js.Value) interface{} {
-		universe.Rules = universe.ConwayRules
-		return nil
-	})
-
-	addEventListener("seeds", "click", func(this js.Value, args []js.Value) interface{} {
-		universe.Rules = universe.SeedsRules
-		return nil
-	})
-
-	addEventListener("daynight", "click", func(this js.Value, args []js.Value) interface{} {
-		universe.Rules = universe.DayAndNightRules
-		return nil
-	})
-
-	playPauseButton := document.Call("getElementById", "play-pause")
-	addEventListener("play-pause", "click", func(this js.Value, args []js.Value) interface{} {
-		if animationID != -1 {
-			playPauseButton.Set("textContent", "Play")
-			window.Call("cancelAnimationFrame", animationID)
-			animationID = -1
-		} else {
-			playPauseButton.Set("textContent", "Pause")
-			window.Call("requestAnimationFrame", draw)
-		}
-		return nil
-	})
-
-	addEventListener("reset", "click", func(this js.Value, args []js.Value) interface{} {
-		universe.Reset()
-		drawCanvas()
-		return nil
-	})
-
-	addEventListener("randomize", "click", func(this js.Value, args []js.Value) interface{} {
-		universe.Randomize(livePopulation)
-		drawCanvas()
-		return nil
-	})
-
-	// Start rendering
-	lastTick = window.Get("performance").Call("now").Float()
-	window.Call("requestAnimationFrame", draw)
-
-	// Block and wait for event listeners
-	<-done
+// create starts an empty universe and returns the address of the buffer that
+// load and save copy. The page calls it once, before anything else.
+//
+//go:wasmexport create
+func create(height, width uint32) unsafe.Pointer {
+	universe = game.NewUniverse(height, width)
+	cells = make([]uint8, universe.Size())
+	return unsafe.Pointer(unsafe.SliceData(cells))
 }
 
-func setupCanvas() js.Value {
-	document := js.Global().Get("document")
-	canvas := document.Call("getElementById", "canvas")
-	canvas.Set("height", (cellSize+borderSize)*universe.Height()+borderSize)
-	canvas.Set("width", (cellSize+borderSize)*universe.Width()+borderSize)
-
-	return canvas
+//go:wasmexport load
+func load() {
+	universe.Write(cells)
 }
 
-func drawCanvas() {
-	drawGrid()
-	drawCells()
+//go:wasmexport save
+func save() {
+	universe.Read(cells)
 }
 
-func drawGrid() {
-	height := int(universe.Height())
-	width := int(universe.Width())
+//go:wasmexport tick
+func tick() {
+	universe.TickLifeLike(rule)
+}
 
-	ctx.Call("beginPath")
-	ctx.Set("strokeStyle", "#e0e1e4")
-
-	for i := 0; i <= width; i++ {
-		ctx.Call("moveTo", i*(cellSize+borderSize)+borderSize, 0)
-		ctx.Call("lineTo", i*(cellSize+borderSize)+borderSize, (cellSize+borderSize)*height+borderSize)
+//go:wasmexport setRule
+func setRule(id uint32) {
+	switch id {
+	case 1:
+		rule = game.Seeds
+	case 2:
+		rule = game.DayAndNight
+	default:
+		rule = game.Conway
 	}
-
-	for j := 0; j <= height; j++ {
-		ctx.Call("moveTo", 0, j*(cellSize+borderSize)+borderSize)
-		ctx.Call("lineTo", (cellSize+borderSize)*width+borderSize, j*(cellSize+borderSize)+borderSize)
-	}
-
-	ctx.Call("stroke")
 }
 
-func drawCells() {
-	height := int(universe.Height())
-	width := int(universe.Width())
-
-	ctx.Call("beginPath")
-
-	// Live cells
-	ctx.Set("fillStyle", "#3c4257")
-	for row := 0; row < height; row++ {
-		for col := 0; col < width; col++ {
-			idx := universe.GetIndex(uint32(row), uint32(col))
-			if universe.Cell(idx) == game.Alive {
-				ctx.Call("fillRect",
-					col*(cellSize+borderSize)+borderSize,
-					row*(cellSize+borderSize)+borderSize,
-					cellSize,
-					cellSize,
-				)
-			}
-		}
-	}
-
-	// Dead cells
-	ctx.Set("fillStyle", "#fff")
-	for row := 0; row < height; row++ {
-		for col := 0; col < width; col++ {
-			idx := universe.GetIndex(uint32(row), uint32(col))
-			if universe.Cell(idx) == game.Dead {
-				ctx.Call("fillRect",
-					col*(cellSize+borderSize)+borderSize,
-					row*(cellSize+borderSize)+borderSize,
-					cellSize,
-					cellSize,
-				)
-			}
-		}
-	}
-
-	ctx.Call("stroke")
+//go:wasmexport toggle
+func toggle(row, column uint32) {
+	universe.ToggleCellAt(row, column)
 }
 
-func addEventListener(elementID string, eventName string, callback func(this js.Value, args []js.Value) interface{}) {
-	js.Global().
-		Get("document").
-		Call("getElementById", elementID).
-		Call("addEventListener", eventName, js.FuncOf(callback))
+//go:wasmexport place
+func place(id, row, column uint32) {
+	figure := game.Glider()
+	if id == 1 {
+		figure = game.Pulsar()
+	}
+	universe.SetRectangle(row-figure.DeltaX(), column-figure.DeltaY(), figure.Values())
+}
+
+//go:wasmexport randomize
+func randomize(livePopulation uint32) {
+	universe.Randomize(int(livePopulation))
 }

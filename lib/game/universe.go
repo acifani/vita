@@ -98,8 +98,9 @@ func (u *Universe) Reset() {
 }
 
 func (u *Universe) Randomize(livePopulation int) {
+	randomNumbers(u.cells)
 	for i := range u.cells {
-		if randomNumber() < livePopulation {
+		if int(u.cells[i]) < livePopulation {
 			u.cells[i] = Alive
 		} else {
 			u.cells[i] = Dead
@@ -116,11 +117,17 @@ func (u *Universe) ToggleCellAt(row, column uint32) {
 	}
 }
 
+// SetRectangle leaves out values that fall outside the universe. The start
+// itself can be outside too: a figure centered on row 0 starts at row 0 minus
+// its DeltaX, which wraps around and comes back to 0 when the rows below are
+// added.
 func (u *Universe) SetRectangle(startingRow, startingColumn uint32, values [][]uint8) {
-	for i, row := range values {
-		for j, value := range row {
-			idx := u.GetIndex(startingRow+uint32(i), startingColumn+uint32(j))
-			u.cells[idx] = value
+	for i, line := range values {
+		for j, value := range line {
+			row, column := startingRow+uint32(i), startingColumn+uint32(j)
+			if row < u.height && column < u.width {
+				u.cells[u.GetIndex(row, column)] = value
+			}
 		}
 	}
 }

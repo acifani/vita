@@ -1,0 +1,30 @@
+/// What the website calls. JavaScript owns the memory, so every function gets the grid as a
+/// pointer and a length, and keeps nothing between calls.
+namespace vita.web
+
+@export("vita_tick")
+pub fn vita_tick(cells: [u8], mut next: [u8], height: u32, width: u32, rule: u32) {
+    let chosen = match rule {
+        1 => vita.SEEDS
+        2 => vita.DAY_AND_NIGHT
+        _ => vita.CONWAY
+    }
+    vita.tick(cells, mut next, height.to_u64(), width.to_u64(), chosen)
+}
+
+@export("vita_toggle")
+pub fn vita_toggle(mut cells: [u8], width: u32, row: u32, col: u32) {
+    vita.toggle(mut cells, width.to_u64(), row.to_u64(), col.to_u64())
+}
+
+@export("vita_place")
+pub fn vita_place(mut cells: [u8], height: u32, width: u32, row: u32, col: u32, figure: u32) {
+    let chosen = if figure == 0 { vita.GLIDER } else { vita.PULSAR }
+    vita.place(mut cells, height.to_u64(), width.to_u64(), row.to_u64(), col.to_u64(), chosen)
+}
+
+/// `cells` holds random bytes on the way in, and cells on the way out.
+@export("vita_populate")
+pub fn vita_populate(mut cells: [u8], population: u32) {
+    vita.populate(mut cells, population)
+}

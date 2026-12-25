@@ -4,7 +4,7 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Vita - Game of Life in WASM+Go</title>
+    <title>Vita - Game of Life in WebAssembly</title>
     <style>
         :root {
             --bg-color: #fafafa;
@@ -141,8 +141,10 @@
             margin: 0;
         }
     </style>
+    <link rel="modulepreload" href="./engines.js">
+    <link rel="preload" href="./vita.wasm" as="fetch" crossorigin>
     <script src="./wasm_exec.js"></script>
-    <script src="./index.js"></script>
+    <script type="module" src="./index.js"></script>
 </head>
 
 <body>
@@ -152,7 +154,7 @@
             Vita is an implementation of
             <a href="https://en.wikipedia.org/wiki/Conway%27s_Game_of_Life" target="_blank"
                 rel="noopener noreferrer">Conway's Game of Life</a>
-            with WebAssembly+Go, written by <a href="https://alessandrocifani.com">Alessandro Cifani</a>.
+            with WebAssembly, in Go and in Blood, written by <a href="https://alessandrocifani.com">Alessandro Cifani</a>.
         </p>
 
         <p><a href="https://github.com/acifani/vita">Source code</a></p>
@@ -161,6 +163,18 @@
             <button id="play-pause" class="primary">Pause</button>
             <button id="reset">Reset</button>
             <button id="randomize">Randomize</button>
+        </div>
+
+        <div>
+            <fieldset>
+                <legend>Engine</legend>
+                <input type="radio" id="go" name="engine" checked="true" />
+                <label for="go"><a href="https://go.dev" target="_blank" rel="noopener noreferrer">Go</a></label>
+
+                <input type="radio" id="blood" name="engine" />
+                <label for="blood"><a href="https://blood-lang.org" target="_blank"
+                        rel="noopener noreferrer">Blood</a></label>
+            </fieldset>
         </div>
 
         <fieldset>
