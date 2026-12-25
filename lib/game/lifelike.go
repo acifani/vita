@@ -14,8 +14,11 @@ type LifeLike struct {
 }
 
 var (
-	Conway      = LifeLike{Birth: 1 << 3, Survive: 1<<2 | 1<<3}
-	Seeds       = LifeLike{Birth: 1 << 2}
+	// Conway is B3/S23, the classic Game of Life.
+	Conway = LifeLike{Birth: 1 << 3, Survive: 1<<2 | 1<<3}
+	// Seeds is B2/S.
+	Seeds = LifeLike{Birth: 1 << 2}
+	// DayAndNight is B3678/S34678.
 	DayAndNight = LifeLike{
 		Birth:   1<<3 | 1<<6 | 1<<7 | 1<<8,
 		Survive: 1<<3 | 1<<4 | 1<<6 | 1<<7 | 1<<8,

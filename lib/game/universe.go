@@ -56,8 +56,9 @@ func (u *Universe) Dead() bool {
 	return true
 }
 
-// Stable reports whether the last tick changed no cells.
-// See https://conwaylife.com/wiki/Still_life
+// Stable returns true if the universe has reached a stable state.
+// A stable state is one in which no cells have changed between ticks.
+// See https://conwaylife.com/wiki/Still_life for more information.
 func (u *Universe) Stable() bool {
 	return u.stable
 }

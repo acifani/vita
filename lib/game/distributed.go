@@ -49,7 +49,9 @@ func (d *DistributedUniverse) rules(cell uint8, row, column uint32) uint8 {
 	return RuleB3S23(cell, d.Neighbors(row, column))
 }
 
-// Neighbors is MooreNeighbors extended to the adjoining universes.
+// Neighbors returns the number of alive neighbors for a given cell.
+// It uses the Moore neighborhood, which includes the eight cells surrounding
+// the given cell, but also extended to adjoining neighbor Universes.
 func (d *DistributedUniverse) Neighbors(row, column uint32) uint8 {
 	count := uint8(0)
 	r, c := int32(row), int32(column)

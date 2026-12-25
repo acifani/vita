@@ -90,6 +90,7 @@ priv fn sum_columns(cells: [u8], outside: [u8], mut columns: [u8], row: u64, hei
     }
 }
 
+/// Brings a dead cell to life, or the other way round.
 pub fn toggle(mut cells: [u8], width: u64, row: u64, col: u64) {
     let i = row * width + col
     cells[i] = if cells[i] == ALIVE { DEAD } else { ALIVE }
