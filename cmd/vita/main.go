@@ -35,11 +35,11 @@ func runSingleUniverse() {
 	universe := game.NewUniverse(uint32(*height), uint32(*width))
 	switch *rules {
 	case "dayandnight":
-		universe.Rules = game.DayAndNightRules
+		universe.Rules = universe.DayAndNightRules
 	case "seeds":
-		universe.Rules = game.SeedsRules
+		universe.Rules = universe.SeedsRules
 	case "wrap":
-		universe.Rules = game.ConwayRulesWrap
+		universe.Rules = universe.ConwayRulesWrap
 	default:
 		// just use conway
 	}
@@ -75,11 +75,16 @@ func createParallelUniverses() []*game.ParallelUniverse {
 	for row := 0; row < *number; row++ {
 		for col := 0; col < *number; col++ {
 			u := game.NewParallelUniverse(uint32(*height), uint32(*width))
+			// The rules of a plain Universe would not see the adjoining universes.
 			switch *rules {
 			case "dayandnight":
-				u.Rules = game.DayAndNightRules
+				u.Rules = func(cell uint8, row, column uint32) uint8 {
+					return game.RuleB3678S34678(cell, u.Neighbors(row, column))
+				}
 			case "seeds":
-				u.Rules = game.SeedsRules
+				u.Rules = func(cell uint8, row, column uint32) uint8 {
+					return game.RuleB2S(cell, u.Neighbors(row, column))
+				}
 			default:
 				// just use conway
 			}
