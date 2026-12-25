@@ -31,6 +31,10 @@ jobs:
       - name: build
         run: make build
 
+      # Browsers keep the scripts for up to a month, so every deploy needs new addresses.
+      - name: version the scripts
+        run: sed -i -E "s#\./[a-z_-]+\.(js|wasm)#&?v=${GITHUB_SHA::8}#" public/{index.html,index.js,engines.js,drip.js}
+
       - name: deploy to gh pages
         uses: JamesIves/github-pages-deploy-action@v4
         with:
