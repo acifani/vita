@@ -84,6 +84,7 @@ function randomize() {
 
 async function switchEngine() {
     const name = checked("engine");
+    $("engine").ariaBusy = true;
     let next;
     try {
         next = await loadEngine(name);
@@ -97,12 +98,21 @@ async function switchEngine() {
     }
     // Another choice may have been made while this one was loading.
     if (name !== checked("engine")) return switchEngine();
+    $("engine").ariaBusy = false;
     if (next === engine) return;
 
     if (engine) next.setCells(engine.cells());
     next.setRule(checked("rules"));
     engine = next;
     $("status").textContent = `Running in ${document.querySelector(`label[for="${name}"]`).textContent}`;
+}
+
+// Clicking the side that is already on flips the toggle too, like a real switch.
+function onToggleClick(event) {
+    const input = event.target.control;
+    if (!input?.checked) return;
+    event.preventDefault();
+    $(input.id === "go" ? "blood" : "go").click();
 }
 
 function onCanvasClick(event) {
@@ -144,6 +154,7 @@ async function start() {
     for (const input of document.querySelectorAll('input[name="rules"]')) {
         input.addEventListener("change", () => engine.setRule(checked("rules")));
     }
+    $("engine").addEventListener("click", onToggleClick);
     canvas.addEventListener("click", onCanvasClick);
     $("play-pause").addEventListener("click", () => (animation === null ? play() : pause()));
     $("reset").addEventListener("click", reset);
