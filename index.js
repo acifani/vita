@@ -102,6 +102,7 @@ async function switchEngine() {
     if (engine) next.setCells(engine.cells());
     next.setRule(checked("rules"));
     engine = next;
+    $("status").textContent = `Running in ${document.querySelector(`label[for="${name}"]`).textContent}`;
 }
 
 function onCanvasClick(event) {
@@ -129,8 +130,12 @@ async function start() {
     ctx.fillStyle = GRID_COLOR;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
+    $("status").textContent = "Loading the game…";
     await switchEngine();
-    if (!engine) return;
+    if (!engine) {
+        $("status").textContent = "Could not load the game";
+        return;
+    }
     randomize();
 
     for (const input of document.querySelectorAll('input[name="engine"]')) {
