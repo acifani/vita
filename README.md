@@ -22,7 +22,7 @@ make test_engines  # build both and check that they play the same games
 make run           # build and serve the website on http://localhost:8080
 ```
 
-Blood is an early pre-alpha language and updates can break this code, so `blood/package.blood` and `.github/actions/setup-blood` pin its version. Change them together.
+Blood is an early pre-alpha language and updates can break this code, so `blood/package.blood` pins its version. GitHub Actions installs the same one.
 
 ## Related
 

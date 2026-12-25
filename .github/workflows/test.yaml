@@ -24,8 +24,11 @@ jobs:
         with:
           tinygo-version: 0.40.1
 
+      # setup-blood has no release yet, so this pins a commit.
       - name: setup blood
-        uses: ./.github/actions/setup-blood
+        uses: acifani/setup-blood@47076902ca5bd9fb95c3641ef5797d3ac2aae510
+        with:
+          blood-version-file: blood/package.blood
 
       - name: test
         run: make test_engines
