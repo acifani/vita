@@ -215,27 +215,16 @@ func (u *Universe) OneDimensionalNeighbors(row, column uint32) (uint8, uint8) {
 
 // MooreNeighbors returns the number of alive neighbors for a given cell.
 // It uses the Moore neighborhood, which includes the eight cells surrounding
-// the given cell.
+// the given cell. Cells past the edge of the grid are not counted.
 func (u *Universe) MooreNeighbors(row, column uint32) uint8 {
 	count := uint8(0)
 
-	r, c := int32(row), int32(column)
-	for _, neighborRow := range []int32{r - 1, r, r + 1} {
-		for _, neighborColumn := range []int32{c - 1, c, c + 1} {
-			switch {
-			// Skip checking the cell itself
-			case neighborRow == r && neighborColumn == c:
-			// Ignore if pixel is out of bounds
-			case neighborRow < 0:
-			case neighborColumn < 0:
-			case neighborRow > int32(u.height)-1:
-			case neighborColumn > int32(u.width)-1:
-			// otherwise, check neighbor
-			default:
-				neighborIdx := u.GetIndex(uint32(neighborRow), uint32(neighborColumn))
-				if u.Cell(neighborIdx) != Dead {
-					count++
-				}
+	// Only visit rows and columns that exist, instead of checking every neighbor.
+	firstColumn, lastColumn := max(column, 1)-1, min(column+1, u.width-1)
+	for r := max(row, 1) - 1; r <= min(row+1, u.height-1); r++ {
+		for c := firstColumn; c <= lastColumn; c++ {
+			if u.cells[u.GetIndex(r, c)] != Dead && (r != row || c != column) {
+				count++
 			}
 		}
 	}

@@ -158,3 +158,29 @@ func TestUniverse(t *testing.T) {
 		}
 	})
 }
+
+func TestSetRectangleClipsAtTheEdges(t *testing.T) {
+	glider := Glider()
+
+	t.Run("top left", func(t *testing.T) {
+		u := NewUniverse(5, 5)
+		row, column := uint32(0), uint32(0)
+		u.SetRectangle(row-glider.DeltaX(), column-glider.DeltaY(), glider.Values())
+
+		expected := ".O...\nOO...\n.....\n.....\n.....\n"
+		if u.String() != expected {
+			t.Errorf("Expected\n%s\ngot\n%s", expected, u)
+		}
+	})
+
+	t.Run("bottom right", func(t *testing.T) {
+		u := NewUniverse(5, 5)
+		row, column := uint32(4), uint32(4)
+		u.SetRectangle(row-glider.DeltaX(), column-glider.DeltaY(), glider.Values())
+
+		expected := ".....\n.....\n.....\n....O\n.....\n"
+		if u.String() != expected {
+			t.Errorf("Expected\n%s\ngot\n%s", expected, u)
+		}
+	})
+}
