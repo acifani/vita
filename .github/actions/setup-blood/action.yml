@@ -1,0 +1,26 @@
+name: Set up Blood
+description: Installs the Blood compiler and the LLVM linker it needs for WebAssembly (Linux x86-64 only)
+
+runs:
+  using: composite
+  steps:
+    - name: install clang and wasm-ld
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install --yes --no-install-recommends clang lld
+
+    - name: install blood
+      shell: bash
+      env:
+        # The same version as `toolchain` in blood/package.blood.
+        VERSION: 0.0.22
+        SHA256: f2189452575967f00d754e8a9c67dc6a915f9d8e8110b65514dcf52547e20b7b
+      run: |
+        archive="$RUNNER_TEMP/blood.tar.gz"
+        curl --fail --silent --show-error --location --retry 5 --retry-all-errors --output "$archive" \
+          "https://github.com/anomalyco/blood/releases/download/v$VERSION/blood-$VERSION-linux-x86_64.tar.gz"
+        echo "$SHA256  $archive" | sha256sum --check
+        mkdir "$RUNNER_TEMP/blood"
+        tar --extract --gzip --file "$archive" --directory "$RUNNER_TEMP/blood"
+        echo "$RUNNER_TEMP/blood" >> "$GITHUB_PATH"

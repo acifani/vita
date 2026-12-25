@@ -17,6 +17,9 @@ jobs:
         with:
           tinygo-version: 0.40.1
 
+      - name: setup blood
+        uses: ./.github/actions/setup-blood
+
       - name: build
         run: make build
 
