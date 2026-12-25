@@ -4,12 +4,6 @@ import (
 	"crypto/rand"
 )
 
-func randomNumber() int {
-	var b [1]byte
-	randomNumbers(b[:])
-	return int(b[0])
-}
-
 // randomNumbers fills numbers with values from 0 to 100. It asks for random
 // bytes in blocks, because every request leaves WebAssembly and browsers refuse
 // more than 64 KiB at once.
