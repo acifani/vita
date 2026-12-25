@@ -543,3 +543,26 @@ func TestRule184(t *testing.T) {
 		}
 	})
 }
+
+func TestMooreNeighborsWrap(t *testing.T) {
+	u := NewUniverse(4, 5)
+	for i := range u.cells {
+		u.cells[i] = Alive
+	}
+	u.cells[u.GetIndex(3, 4)] = Dead
+
+	for row := uint32(0); row < 4; row++ {
+		for column := uint32(0); column < 5; column++ {
+			// The dead corner touches the other three corners across the edges.
+			expected := uint8(8)
+			nearRow := row == 2 || row == 3 || row == 0
+			nearColumn := column == 3 || column == 4 || column == 0
+			if nearRow && nearColumn && !(row == 3 && column == 4) {
+				expected = 7
+			}
+			if got := u.MooreNeighborsWrap(row, column); got != expected {
+				t.Errorf("Expected %d neighbors at %d, %d, got %d", expected, row, column, got)
+			}
+		}
+	}
+}

@@ -3,6 +3,7 @@ SHELL=/bin/bash
 test: test_go test_blood
 
 test_go:
+	go vet ./cmd/... ./lib/... ./serve
 	tinygo test -v ./lib/game/
 
 test_blood:

@@ -237,24 +237,13 @@ func (u *Universe) MooreNeighbors(row, column uint32) uint8 {
 func (u *Universe) MooreNeighborsWrap(row, column uint32) uint8 {
 	count := uint8(0)
 
-	r, c := int32(row), int32(column)
-	for _, neighborRow := range []int32{r - 1, r, r + 1} {
-		for _, neighborColumn := range []int32{c - 1, c, c + 1} {
-			switch {
-			case neighborRow == r && neighborColumn == c:
+	// Adding a whole height or width keeps row-1 and column-1 from going below 0.
+	for _, r := range []uint32{row + u.height - 1, row, row + 1} {
+		for _, c := range []uint32{column + u.width - 1, column, column + 1} {
+			if r == row && c == column {
 				continue
-			// Wrap if pixel is out of bounds
-			case neighborRow < 0:
-				neighborRow = int32(u.height) - 1
-			case neighborColumn < 0:
-				neighborColumn = int32(u.width) - 1
-			case neighborRow > int32(u.height)-1:
-				neighborRow = 0
-			case neighborColumn > int32(u.width)-1:
-				neighborColumn = 0
 			}
-			neighborIdx := u.GetIndex(uint32(neighborRow), uint32(neighborColumn))
-			if u.Cell(neighborIdx) != Dead {
+			if u.Cell(u.GetIndex(r%u.height, c%u.width)) != Dead {
 				count++
 			}
 		}
