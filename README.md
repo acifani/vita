@@ -14,15 +14,13 @@ Live demo: https://acifani.github.io/vita/. The **Engine** switch swaps Go for B
 
 ## Development
 
-You need [TinyGo](https://tinygo.org/getting-started/install/), Blood 0.0.22 with `clang` and `wasm-ld`, and Node.js for `make test_engines`.
+You need [TinyGo](https://tinygo.org/getting-started/install/), Blood with `clang` and `wasm-ld`, and Node.js for `make test_engines`. Blood is an early pre-alpha language and updates can break this code, so use the version pinned in `blood/package.blood`.
 
 ```shell
 make test          # test the Go and Blood code
 make test_engines  # build both and check that they play the same games
 make run           # build and serve the website on http://localhost:8080
 ```
-
-Blood is an early pre-alpha language and updates can break this code, so `blood/package.blood` pins its version. GitHub Actions installs the same one.
 
 ## Related
 

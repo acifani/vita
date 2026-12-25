@@ -3,23 +3,16 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import "../public/wasm_exec.js";
-import { bloodEngine, goEngine } from "../public/engines.js";
+import { loadBlood, loadGo } from "../public/engines.js";
 
 const HEIGHT = 40;
 const WIDTH = 57; // Not a multiple of 8 or 16, so the leftover cells are covered too.
 
-const read = (file) => readFile(new URL(`../public/${file}`, import.meta.url));
+// Node cannot fetch files.
+globalThis.fetch = async (url) =>
+    new Response(await readFile(url), { headers: { "Content-Type": "application/wasm" } });
 
-async function bothEngines() {
-    const go = new Go();
-    const goBuild = await WebAssembly.instantiate(await read("vita.wasm"), go.importObject);
-    go.run(goBuild.instance);
-    const bloodBuild = await WebAssembly.instantiate(await read("vita-blood.wasm"), {});
-    return [
-        goEngine(goBuild.instance.exports, HEIGHT, WIDTH),
-        bloodEngine(bloodBuild.instance.exports, HEIGHT, WIDTH),
-    ];
-}
+const bothEngines = () => Promise.all([loadGo(HEIGHT, WIDTH), loadBlood(HEIGHT, WIDTH)]);
 
 const alive = (engine) => engine.cells().reduce((sum, cell) => sum + cell, 0);
 

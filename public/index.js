@@ -30,16 +30,13 @@ const shown = new Uint8Array(HEIGHT * WIDTH).fill(255);
 
 function draw() {
     const cells = engine.cells();
-    for (const [state, color] of [[1, ALIVE_COLOR], [0, DEAD_COLOR]]) {
-        ctx.fillStyle = color;
-        for (let i = 0; i < cells.length; i++) {
-            if (cells[i] === state && shown[i] !== state) {
-                shown[i] = state;
-                const column = i % WIDTH;
-                const row = (i - column) / WIDTH;
-                ctx.fillRect(column * STEP + BORDER, row * STEP + BORDER, CELL, CELL);
-            }
-        }
+    for (let i = 0; i < cells.length; i++) {
+        if (cells[i] === shown[i]) continue;
+        shown[i] = cells[i];
+        const column = i % WIDTH;
+        const row = (i - column) / WIDTH;
+        ctx.fillStyle = cells[i] ? ALIVE_COLOR : DEAD_COLOR;
+        ctx.fillRect(column * STEP + BORDER, row * STEP + BORDER, CELL, CELL);
     }
 }
 
@@ -96,12 +93,10 @@ async function switchEngine() {
         const other = name === "go" ? "blood" : "go";
         if ($(other).disabled) return;
         $(other).checked = true;
-        // Without a running engine there is nothing to go back to: load the other one.
-        return engine ? undefined : switchEngine();
+        return switchEngine();
     }
-    // Another choice may have been made while this one was loading. It has its own
-    // call, except while the page starts, when nothing listens for changes yet.
-    if (name !== checked("engine")) return engine ? undefined : switchEngine();
+    // Another choice may have been made while this one was loading.
+    if (name !== checked("engine")) return switchEngine();
     if (next === engine) return;
 
     if (engine) next.setCells(engine.cells());

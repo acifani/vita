@@ -8,11 +8,11 @@ import (
 var lifeLikeRules = []struct {
 	name  string
 	rule  LifeLike
-	rules func(u *Universe) func(cell uint8, row, column uint32) uint8
+	rules func(u *Universe, cell uint8, row, column uint32) uint8
 }{
-	{"Conway", Conway, func(u *Universe) func(uint8, uint32, uint32) uint8 { return u.ConwayRules }},
-	{"Seeds", Seeds, func(u *Universe) func(uint8, uint32, uint32) uint8 { return u.SeedsRules }},
-	{"DayAndNight", DayAndNight, func(u *Universe) func(uint8, uint32, uint32) uint8 { return u.DayAndNightRules }},
+	{"Conway", Conway, (*Universe).ConwayRules},
+	{"Seeds", Seeds, (*Universe).SeedsRules},
+	{"DayAndNight", DayAndNight, (*Universe).DayAndNightRules},
 }
 
 func TestTickLifeLike(t *testing.T) {
@@ -23,7 +23,9 @@ func TestTickLifeLike(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, size := range sizes {
 				slow := NewUniverse(size[0], size[1])
-				slow.Rules = tc.rules(slow)
+				slow.Rules = func(cell uint8, row, column uint32) uint8 {
+					return tc.rules(slow, cell, row, column)
+				}
 				slow.Randomize(50)
 				fast := NewUniverse(size[0], size[1])
 				fast.Write(slow.cells)

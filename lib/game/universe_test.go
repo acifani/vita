@@ -162,25 +162,18 @@ func TestUniverse(t *testing.T) {
 func TestSetRectangleClipsAtTheEdges(t *testing.T) {
 	glider := Glider()
 
-	t.Run("top left", func(t *testing.T) {
+	for _, tc := range []struct {
+		row, column uint32
+		expected    string
+	}{
+		{0, 0, ".O...\nOO...\n.....\n.....\n.....\n"},
+		{4, 4, ".....\n.....\n.....\n....O\n.....\n"},
+	} {
 		u := NewUniverse(5, 5)
-		row, column := uint32(0), uint32(0)
-		u.SetRectangle(row-glider.DeltaX(), column-glider.DeltaY(), glider.Values())
+		u.SetRectangle(tc.row-glider.DeltaX(), tc.column-glider.DeltaY(), glider.Values())
 
-		expected := ".O...\nOO...\n.....\n.....\n.....\n"
-		if u.String() != expected {
-			t.Errorf("Expected\n%s\ngot\n%s", expected, u)
+		if u.String() != tc.expected {
+			t.Errorf("Expected\n%s\ngot\n%s", tc.expected, u)
 		}
-	})
-
-	t.Run("bottom right", func(t *testing.T) {
-		u := NewUniverse(5, 5)
-		row, column := uint32(4), uint32(4)
-		u.SetRectangle(row-glider.DeltaX(), column-glider.DeltaY(), glider.Values())
-
-		expected := ".....\n.....\n.....\n....O\n.....\n"
-		if u.String() != expected {
-			t.Errorf("Expected\n%s\ngot\n%s", expected, u)
-		}
-	})
+	}
 }

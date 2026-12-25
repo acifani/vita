@@ -38,28 +38,19 @@ func (l LifeLike) Next(cell uint8, liveNeighbors uint8) uint8 {
 // it copies that byte into all of them.
 const everyLane = 0x0101010101010101
 
-// laneRule is what a LifeLike says about cells with one number of live
-// neighbors, repeated in each byte of a word.
-type laneRule struct {
-	neighbors uint64
-	birth     uint64
-	survive   uint64
-}
-
-// lanes returns the part of the rule that leaves cells alive.
-func (l LifeLike) lanes() []laneRule {
-	rules := make([]laneRule, 0, 9)
+// lanes lists the cells that the rule leaves alive. Each one is a state in bit
+// 4 and a number of live neighbors in the bits below, repeated in every byte.
+func (l LifeLike) lanes() []uint64 {
+	lanes := make([]uint64, 0, 18)
 	for n := uint64(0); n <= 8; n++ {
-		rule := laneRule{
-			neighbors: n * everyLane,
-			birth:     uint64(l.Birth>>n&1) * everyLane,
-			survive:   uint64(l.Survive>>n&1) * everyLane,
+		if l.Birth>>n&1 == 1 {
+			lanes = append(lanes, (Dead<<4|n)*everyLane)
 		}
-		if rule.birth|rule.survive != 0 {
-			rules = append(rules, rule)
+		if l.Survive>>n&1 == 1 {
+			lanes = append(lanes, (Alive<<4|n)*everyLane)
 		}
 	}
-	return rules
+	return lanes
 }
 
 // TickLifeLike moves the universe on by one generation. It gives the same
@@ -69,38 +60,35 @@ func (l LifeLike) lanes() []laneRule {
 // DistributedUniverse has to keep using Tick to see its neighbors.
 func (u *Universe) TickLifeLike(rule LifeLike) {
 	width := int(u.width)
-	rules := rule.lanes()
+	lanes := rule.lanes()
 
 	// columns[c+1] is the number of live cells in column c of the rows above, at
 	// and below the current one. The spare zero at each end stands for the
 	// columns past the edge.
-	if len(u.columns) != width+2 {
-		u.columns = make([]uint8, width+2)
-	}
-	columns := u.columns
+	columns := make([]uint8, width+2)
 
 	changed := uint64(0)
 	for start := 0; start < len(u.cells); start += width {
 		row := u.cells[start : start+width]
 		next := u.newCells[start : start+width]
-		u.sumColumns(start)
+		u.sumColumns(columns[1:width+1], start)
 
 		c := 0
 		for ; c+8 <= width; c += 8 {
-			cells := binary.LittleEndian.Uint64(row[c:])
+			cells := binary.LittleEndian.Uint64(row[c : c+8])
 			// Bytes never carry into each other: they are at most 9 here.
-			neighbors := binary.LittleEndian.Uint64(columns[c:]) +
-				binary.LittleEndian.Uint64(columns[c+1:]) +
-				binary.LittleEndian.Uint64(columns[c+2:]) - cells
+			neighbors := binary.LittleEndian.Uint64(columns[c:c+8]) +
+				binary.LittleEndian.Uint64(columns[c+1:c+9]) +
+				binary.LittleEndian.Uint64(columns[c+2:c+10]) - cells
 
-			alive := uint64(0)
-			for i := range rules {
-				r := &rules[i]
-				// 1 in each byte where the number of neighbors differs.
-				differs := ((neighbors ^ r.neighbors) + 0x7f*everyLane) >> 7
-				alive |= (r.survive&cells | r.birth&^cells) &^ differs
+			state := cells<<4 | neighbors
+			dead := uint64(everyLane)
+			for _, lane := range lanes {
+				// Bit 0 of each byte stays 1 where the state differs from the lane.
+				dead &= ((state ^ lane) + 0x7f*everyLane) >> 7
 			}
-			binary.LittleEndian.PutUint64(next[c:], alive)
+			alive := dead ^ everyLane
+			binary.LittleEndian.PutUint64(next[c:c+8], alive)
 			changed |= alive ^ cells
 		}
 		for ; c < width; c++ {
@@ -115,10 +103,9 @@ func (u *Universe) TickLifeLike(rule LifeLike) {
 	u.cells, u.newCells = u.newCells, u.cells
 }
 
-// sumColumns fills u.columns for the row whose first cell is at start.
-func (u *Universe) sumColumns(start int) {
-	width := int(u.width)
-	sums := u.columns[1 : width+1]
+// sumColumns fills sums for the row whose first cell is at start.
+func (u *Universe) sumColumns(sums []uint8, start int) {
+	width := len(sums)
 	copy(sums, u.cells[start:start+width])
 	if start > 0 {
 		addCells(sums, u.cells[start-width:start])
@@ -132,8 +119,8 @@ func (u *Universe) sumColumns(start int) {
 func addCells(sums, cells []uint8) {
 	i := 0
 	for ; i+8 <= len(sums); i += 8 {
-		sum := binary.LittleEndian.Uint64(sums[i:]) + binary.LittleEndian.Uint64(cells[i:])
-		binary.LittleEndian.PutUint64(sums[i:], sum)
+		sum := binary.LittleEndian.Uint64(sums[i:i+8]) + binary.LittleEndian.Uint64(cells[i:i+8])
+		binary.LittleEndian.PutUint64(sums[i:i+8], sum)
 	}
 	for ; i < len(sums); i++ {
 		sums[i] += cells[i]

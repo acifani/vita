@@ -19,18 +19,13 @@ var (
 
 func main() {}
 
-// create starts an empty universe. The page calls it once, before anything else.
+// create starts an empty universe and returns the address of the buffer that
+// load and save copy. The page calls it once, before anything else.
 //
 //go:wasmexport create
-func create(height, width uint32) {
+func create(height, width uint32) unsafe.Pointer {
 	universe = game.NewUniverse(height, width)
 	cells = make([]uint8, universe.Size())
-}
-
-// buffer returns the address of the cells that load and save copy.
-//
-//go:wasmexport buffer
-func buffer() unsafe.Pointer {
 	return unsafe.Pointer(unsafe.SliceData(cells))
 }
 

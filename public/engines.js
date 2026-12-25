@@ -23,9 +23,9 @@ export async function loadBlood(height, width) {
     return bloodEngine(instance.exports, height, width);
 }
 
-export function goEngine(go, height, width) {
-    go.create(height, width);
-    const buffer = () => new Uint8Array(go.memory.buffer, go.buffer(), height * width);
+function goEngine(go, height, width) {
+    const address = go.create(height, width);
+    const buffer = () => new Uint8Array(go.memory.buffer, address, height * width);
 
     return {
         cells() {
@@ -44,7 +44,7 @@ export function goEngine(go, height, width) {
     };
 }
 
-export function bloodEngine(blood, height, width) {
+function bloodEngine(blood, height, width) {
     blood.__wasm_call_ctors?.();
     const size = height * width;
     const allocate = () => {

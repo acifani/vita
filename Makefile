@@ -6,7 +6,7 @@ test_go:
 	tinygo test -v ./lib/game/
 
 test_blood:
-	cd blood && blood test && blood test --seeds 300 'vita.tick agrees with the rule written out'
+	cd blood && blood test && blood test --seeds 300
 
 # Plays the same games with both builds and compares every generation.
 test_engines: build
@@ -17,7 +17,7 @@ build_go: test_go
 	tinygo build -o ./public/vita.wasm -target wasm -buildmode=c-shared -scheduler=none -no-debug -panic=trap -opt=2 .
 
 build_blood: test_blood
-	cd blood && blood build vita --emit cdylib --emit-header .blood/vita.h --target wasm32-unknown-unknown -o ../public/vita-blood.wasm
+	cd blood && blood build vita --emit cdylib --target wasm32-unknown-unknown -o ../public/vita-blood.wasm
 
 copy_wasm_exec:
 	cp "`tinygo env TINYGOROOT`/targets/wasm_exec.js" ./public/
