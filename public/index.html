@@ -213,40 +213,22 @@
             }
         }
 
-        /* Under the thumb, over the track, and behind the controls below. */
-        .spill {
+        /* The top is the lower edge of the thumb, which hides where the drop comes from. */
+        .drip {
             position: absolute;
-            top: calc(100% - var(--gap) - 3px);
-            left: calc(50% + 0.75rem);
-            width: calc(50% - var(--gap) - 1.5rem);
-            height: 9rem;
+            top: calc(100% - var(--gap) - 1px);
+            left: 75%;
+            width: 1px;
+            height: 1px;
             overflow: visible;
             pointer-events: none;
+            fill: #96001a;
             opacity: 0;
-            transition: opacity 0.25s;
+            transition: opacity 0.15s;
         }
 
-        .engine ~ * {
-            position: relative;
-        }
-
-        .toggle:has(#blood:checked) .spill {
+        .toggle:has(#blood:checked) .drip {
             opacity: 1;
-        }
-
-        .toggle:has(#blood:checked) .spill path {
-            animation: dry 5s ease-in forwards;
-        }
-
-        @keyframes dry {
-            0%,
-            70% {
-                opacity: 1;
-            }
-
-            100% {
-                opacity: 0;
-            }
         }
 
         .toggle input {
@@ -286,7 +268,7 @@
         }
     </style>
     <link rel="modulepreload" href="./engines.js">
-    <link rel="modulepreload" href="./spill.js">
+    <link rel="modulepreload" href="./drip.js">
     <link rel="preload" href="./vita.wasm" as="fetch" crossorigin>
     <script src="./wasm_exec.js"></script>
     <script type="module" src="./index.js"></script>
@@ -320,33 +302,12 @@
                 <input type="radio" id="blood" name="engine" />
                 <label for="blood">Blood</label>
 
-                <svg class="spill" id="spill" aria-hidden="true">
-                    <filter id="wet" filterUnits="userSpaceOnUse" x="-20" y="-10" width="160" height="170" color-interpolation-filters="sRGB">
-                        <!-- Blurring, then sharpening the edge again, joins the drops that touch. -->
-                        <feGaussianBlur in="SourceGraphic" stdDeviation="1.1" />
-                        <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 14 -5" result="blood" />
-                        <!-- The blurred shape is the height map: thick in the middle, thin at the edges. -->
-                        <feGaussianBlur in="blood" stdDeviation="1.3" result="height" />
-                        <feDiffuseLighting in="height" surfaceScale="4" diffuseConstant="1.25" lighting-color="white">
-                            <feDistantLight azimuth="235" elevation="55" />
-                        </feDiffuseLighting>
-                        <feComposite in2="blood" operator="arithmetic" k1="0.75" k3="0.35" result="shaded" />
-                        <feSpecularLighting in="height" surfaceScale="4" specularConstant="1.1" specularExponent="38" lighting-color="#ffe9e6">
-                            <feDistantLight azimuth="235" elevation="50" />
-                        </feSpecularLighting>
-                        <feComposite in2="blood" operator="in" result="shine" />
-                        <feMerge>
-                            <feMergeNode in="shaded" />
-                            <feMergeNode in="shine" />
-                        </feMerge>
-                    </filter>
-                    <path fill="#9c0518" filter="url(#wet)" />
-                </svg>
+                <svg class="drip" aria-hidden="true"><path id="drip" /></svg>
             </div>
         </fieldset>
 
         <fieldset>
-            <legend>On click</legend>
+            <legend id="floor">On click</legend>
             <input type="radio" id="toggle" name="action" checked="true" />
             <label for="toggle">Toggle single cell</label>
 

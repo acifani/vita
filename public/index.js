@@ -1,5 +1,5 @@
+import { drip } from "./drip.js";
 import { loadBlood, loadGo } from "./engines.js";
-import { spill } from "./spill.js";
 
 const HEIGHT = 64;
 const WIDTH = 64;
@@ -108,8 +108,16 @@ async function switchEngine() {
     $("status").textContent = `Running in ${document.querySelector(`label[for="${name}"]`).textContent}`;
 }
 
+// The drop lands on the border of the box below, which runs through the middle
+// of its legend.
+function dripOnBox() {
+    const legend = $("floor").getBoundingClientRect();
+    const edge = $("drip").ownerSVGElement.getBoundingClientRect().top;
+    drip($("drip"), legend.top + legend.height / 2 - edge);
+}
+
 function onEngineChange() {
-    if (checked("engine") === "blood") spill($("spill"));
+    if (checked("engine") === "blood") dripOnBox();
     switchEngine();
 }
 
