@@ -140,8 +140,136 @@
         input[type="range"] {
             margin: 0;
         }
+
+        .engine {
+            display: block;
+            border: 0;
+            padding: 0;
+            margin: 1.5rem 0;
+        }
+
+        .engine legend {
+            padding: 0 0 0.5rem;
+        }
+
+        .toggle {
+            --gap: 0.25rem;
+            --leading: 0.18s ease-out;
+            /* A spring: it overshoots, then settles. */
+            --trailing: 0.6s linear(0, 0.35 15%, 0.92 34%, 1.07 44%, 1.09 50%, 1.02 66%, 0.99 78%, 1);
+            position: relative;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            width: 12rem;
+            height: 2.75rem;
+            border-radius: 1.375rem;
+            background-color: rgba(60, 66, 87, 0.12);
+            box-shadow: inset 0 1px 4px rgba(60, 66, 87, 0.25);
+            transition: background-color 0.4s;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* The edge in front moves first and the other one catches up, so the thumb
+           stretches like a liquid on its way. */
+        .toggle::before {
+            content: "";
+            position: absolute;
+            inset: var(--gap) 50% var(--gap) var(--gap);
+            z-index: 1;
+            border-radius: 1.125rem;
+            background: linear-gradient(#0092b5, #00738f);
+            box-shadow: 0 2px 6px rgba(0, 115, 143, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+            transition: left var(--leading), right var(--trailing), scale 0.15s;
+        }
+
+        .toggle:has(#blood:checked) {
+            background-color: rgba(166, 0, 28, 0.16);
+        }
+
+        .toggle:has(#blood:checked)::before {
+            left: 50%;
+            right: var(--gap);
+            background: linear-gradient(#cf1030, #96001a);
+            box-shadow: 0 2px 6px rgba(150, 0, 26, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+            transition: left var(--trailing), right var(--leading), scale 0.15s;
+        }
+
+        .toggle:active::before {
+            scale: 0.95;
+        }
+
+        .toggle:has(:focus-visible) {
+            outline: 3px solid var(--primary-color);
+            outline-offset: 3px;
+        }
+
+        .toggle[aria-busy="true"]::before {
+            animation: busy 0.7s 0.2s infinite alternate ease-in-out;
+        }
+
+        @keyframes busy {
+            to {
+                filter: brightness(1.2);
+            }
+        }
+
+        /* The top is the lower edge of the thumb, which hides where the drop comes from. */
+        .drip {
+            position: absolute;
+            top: calc(100% - var(--gap) - 1px);
+            left: 75%;
+            width: 1px;
+            height: 1px;
+            overflow: visible;
+            pointer-events: none;
+            fill: #96001a;
+            opacity: 0;
+            transition: opacity 0.15s;
+        }
+
+        .toggle:has(#blood:checked) .drip {
+            opacity: 1;
+        }
+
+        .toggle input {
+            position: absolute;
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .toggle label {
+            z-index: 2;
+            display: grid;
+            place-items: center;
+            font-weight: 700;
+            cursor: pointer;
+            transition: color 0.25s, scale 0.3s;
+        }
+
+        .toggle input:checked + label {
+            color: white;
+            scale: 1.08;
+        }
+
+        .toggle input:disabled + label {
+            opacity: 0.35;
+            text-decoration: line-through;
+            cursor: not-allowed;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+
+            .toggle,
+            .toggle::before,
+            .toggle label {
+                transition: none !important;
+                animation: none !important;
+            }
+        }
     </style>
     <link rel="modulepreload" href="./engines.js">
+    <link rel="modulepreload" href="./drip.js">
     <link rel="preload" href="./vita.wasm" as="fetch" crossorigin>
     <script src="./wasm_exec.js"></script>
     <script type="module" src="./index.js"></script>
@@ -154,7 +282,8 @@
             Vita is an implementation of
             <a href="https://en.wikipedia.org/wiki/Conway%27s_Game_of_Life" target="_blank"
                 rel="noopener noreferrer">Conway's Game of Life</a>
-            with WebAssembly, in Go and in Blood, written by <a href="https://alessandrocifani.com">Alessandro Cifani</a>.
+            with WebAssembly, in <a href="https://go.dev" target="_blank" rel="noopener noreferrer">Go</a> and in
+            <a href="https://blood-lang.org" target="_blank" rel="noopener noreferrer">Blood</a>, written by <a href="https://alessandrocifani.com">Alessandro Cifani</a>.
         </p>
 
         <p><a href="https://github.com/acifani/vita">Source code</a></p>
@@ -165,20 +294,21 @@
             <button id="randomize">Randomize</button>
         </div>
 
-        <div>
-            <fieldset>
-                <legend>Engine</legend>
+        <fieldset class="engine">
+            <legend>Engine</legend>
+            <div class="toggle" id="engine">
                 <input type="radio" id="go" name="engine" checked="true" />
-                <label for="go"><a href="https://go.dev" target="_blank" rel="noopener noreferrer">Go</a></label>
+                <label for="go">Go</label>
 
                 <input type="radio" id="blood" name="engine" />
-                <label for="blood"><a href="https://blood-lang.org" target="_blank"
-                        rel="noopener noreferrer">Blood</a></label>
-            </fieldset>
-        </div>
+                <label for="blood">Blood</label>
+
+                <svg class="drip" aria-hidden="true"><path id="drip" /></svg>
+            </div>
+        </fieldset>
 
         <fieldset>
-            <legend>On click</legend>
+            <legend id="floor">On click</legend>
             <input type="radio" id="toggle" name="action" checked="true" />
             <label for="toggle">Toggle single cell</label>
 
