@@ -24,9 +24,8 @@ jobs:
         with:
           tinygo-version: 0.45.0
 
-      # setup-blood has no release yet, so this pins a commit.
       - name: setup blood
-        uses: acifani/setup-blood@ad1446db69e23a2badbdf54ec6f10f6fbffbdf04
+        uses: acifani/setup-blood@v1
         with:
           blood-version-file: blood/package.blood
 
