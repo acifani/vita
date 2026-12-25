@@ -1,5 +1,5 @@
-import { drip } from "./drip.js";
-import { loadBlood, loadGo } from "./engines.js";
+import { drip } from "./drip.js?v=14497e9d";
+import { loadBlood, loadGo } from "./engines.js?v=14497e9d";
 
 const HEIGHT = 64;
 const WIDTH = 64;

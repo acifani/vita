@@ -13,13 +13,13 @@ const load = (file, imports) =>
 
 export async function loadGo(height, width) {
     const go = new Go(); // From wasm_exec.js
-    const { instance } = await load("./vita.wasm", go.importObject);
+    const { instance } = await load("./vita.wasm?v=14497e9d", go.importObject);
     go.run(instance);
     return goEngine(instance.exports, height, width);
 }
 
 export async function loadBlood(height, width) {
-    const { instance } = await load("./vita-blood.wasm", {});
+    const { instance } = await load("./vita-blood.wasm?v=14497e9d", {});
     return bloodEngine(instance.exports, height, width);
 }
 
