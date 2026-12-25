@@ -12,6 +12,12 @@ jobs:
       - name: checkout
         uses: actions/checkout@v5
 
+      # TinyGo 0.40.1 works with Go 1.25 at most, and the runner's own Go is newer.
+      - name: setup go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
       - name: setup tinygo
         uses: acifani/setup-tinygo@v3
         with:
