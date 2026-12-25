@@ -1,4 +1,5 @@
 import { loadBlood, loadGo } from "./engines.js";
+import { spill } from "./spill.js";
 
 const HEIGHT = 64;
 const WIDTH = 64;
@@ -107,6 +108,11 @@ async function switchEngine() {
     $("status").textContent = `Running in ${document.querySelector(`label[for="${name}"]`).textContent}`;
 }
 
+function onEngineChange() {
+    if (checked("engine") === "blood") spill($("spill"));
+    switchEngine();
+}
+
 // Clicking the side that is already on flips the toggle too, like a real switch.
 function onToggleClick(event) {
     const input = event.target.control;
@@ -149,7 +155,7 @@ async function start() {
     randomize();
 
     for (const input of document.querySelectorAll('input[name="engine"]')) {
-        input.addEventListener("change", switchEngine);
+        input.addEventListener("change", onEngineChange);
     }
     for (const input of document.querySelectorAll('input[name="rules"]')) {
         input.addEventListener("change", () => engine.setRule(checked("rules")));

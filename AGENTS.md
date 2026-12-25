@@ -8,7 +8,7 @@ Conway's Game of Life in WebAssembly, written twice: in Go and in [Blood](https:
 - `main.go`: the Go build of the website's engine
 - `blood/vita`: the game as a Blood package. Other projects can add it, so keep its public names working and don't give it native code or `@export`: they would have to approve it.
 - `blood/web`: the website's engine in Blood
-- `public`: the website. `engines.js` gives both builds the same interface, and `index.js` draws the grid.
+- `public`: the website. `engines.js` gives both builds the same interface, `index.js` draws the grid, and `spill.js` makes the engine switch bleed.
 
 ## Development
 

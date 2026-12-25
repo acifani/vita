@@ -152,19 +152,18 @@
         }
 
         .toggle {
-            --gap: 0.375rem;
+            --gap: 0.25rem;
             --leading: 0.18s ease-out;
             /* A spring: it overshoots, then settles. */
             --trailing: 0.6s linear(0, 0.35 15%, 0.92 34%, 1.07 44%, 1.09 50%, 1.02 66%, 0.99 78%, 1);
             position: relative;
             display: grid;
             grid-template-columns: 1fr 1fr;
-            width: 20rem;
-            max-width: 100%;
-            height: 4.5rem;
-            border-radius: 2.25rem;
+            width: 12rem;
+            height: 2.75rem;
+            border-radius: 1.375rem;
             background-color: rgba(60, 66, 87, 0.12);
-            box-shadow: inset 0 2px 6px rgba(60, 66, 87, 0.25);
+            box-shadow: inset 0 1px 4px rgba(60, 66, 87, 0.25);
             transition: background-color 0.4s;
             user-select: none;
             -webkit-tap-highlight-color: transparent;
@@ -176,9 +175,10 @@
             content: "";
             position: absolute;
             inset: var(--gap) 50% var(--gap) var(--gap);
-            border-radius: 2rem;
+            z-index: 1;
+            border-radius: 1.125rem;
             background: linear-gradient(#0092b5, #00738f);
-            box-shadow: 0 3px 10px rgba(0, 115, 143, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+            box-shadow: 0 2px 6px rgba(0, 115, 143, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.35);
             transition: left var(--leading), right var(--trailing), scale 0.15s;
         }
 
@@ -190,7 +190,7 @@
             left: 50%;
             right: var(--gap);
             background: linear-gradient(#cf1030, #96001a);
-            box-shadow: 0 3px 10px rgba(150, 0, 26, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+            box-shadow: 0 2px 6px rgba(150, 0, 26, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.35);
             transition: left var(--trailing), right var(--leading), scale 0.15s;
         }
 
@@ -209,42 +209,42 @@
 
         @keyframes busy {
             to {
-                opacity: 0.55;
+                filter: brightness(1.2);
             }
         }
 
-        /* A drop falls when Blood is chosen. */
-        .toggle::after {
-            content: "";
+        /* Under the thumb, over the track, and behind the controls below. */
+        .spill {
             position: absolute;
-            top: calc(100% - 1.25rem);
-            left: 75%;
-            z-index: -1;
-            width: 0.8rem;
-            height: 0.8rem;
-            border-radius: 0 50% 50% 50%;
-            background-color: #96001a;
-            rotate: 45deg;
+            top: calc(100% - var(--gap) - 3px);
+            left: calc(50% + 0.75rem);
+            width: calc(50% - var(--gap) - 1.5rem);
+            height: 9rem;
+            overflow: visible;
+            pointer-events: none;
             opacity: 0;
+            transition: opacity 0.25s;
         }
 
-        .toggle:has(#blood:checked)::after {
-            animation: drip 0.9s 0.3s ease-in;
+        .engine ~ * {
+            position: relative;
         }
 
-        @keyframes drip {
-            0% {
-                translate: -50% 0;
-                opacity: 1;
-            }
+        .toggle:has(#blood:checked) .spill {
+            opacity: 1;
+        }
 
-            35% {
-                translate: -50% 1rem;
+        .toggle:has(#blood:checked) .spill path {
+            animation: dry 5s ease-in forwards;
+        }
+
+        @keyframes dry {
+            0%,
+            70% {
                 opacity: 1;
             }
 
             100% {
-                translate: -50% 4rem;
                 opacity: 0;
             }
         }
@@ -256,11 +256,10 @@
         }
 
         .toggle label {
-            z-index: 1;
+            z-index: 2;
             display: grid;
             place-items: center;
-            font-size: 1.5rem;
-            font-weight: 800;
+            font-weight: 700;
             cursor: pointer;
             transition: color 0.25s, scale 0.3s;
         }
@@ -280,7 +279,6 @@
 
             .toggle,
             .toggle::before,
-            .toggle::after,
             .toggle label {
                 transition: none !important;
                 animation: none !important;
@@ -288,6 +286,7 @@
         }
     </style>
     <link rel="modulepreload" href="./engines.js">
+    <link rel="modulepreload" href="./spill.js">
     <link rel="preload" href="./vita.wasm" as="fetch" crossorigin>
     <script src="./wasm_exec.js"></script>
     <script type="module" src="./index.js"></script>
@@ -320,6 +319,29 @@
 
                 <input type="radio" id="blood" name="engine" />
                 <label for="blood">Blood</label>
+
+                <svg class="spill" id="spill" aria-hidden="true">
+                    <filter id="wet" filterUnits="userSpaceOnUse" x="-20" y="-10" width="160" height="170" color-interpolation-filters="sRGB">
+                        <!-- Blurring, then sharpening the edge again, joins the drops that touch. -->
+                        <feGaussianBlur in="SourceGraphic" stdDeviation="1.1" />
+                        <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 14 -5" result="blood" />
+                        <!-- The blurred shape is the height map: thick in the middle, thin at the edges. -->
+                        <feGaussianBlur in="blood" stdDeviation="1.3" result="height" />
+                        <feDiffuseLighting in="height" surfaceScale="4" diffuseConstant="1.25" lighting-color="white">
+                            <feDistantLight azimuth="235" elevation="55" />
+                        </feDiffuseLighting>
+                        <feComposite in2="blood" operator="arithmetic" k1="0.75" k3="0.35" result="shaded" />
+                        <feSpecularLighting in="height" surfaceScale="4" specularConstant="1.1" specularExponent="38" lighting-color="#ffe9e6">
+                            <feDistantLight azimuth="235" elevation="50" />
+                        </feSpecularLighting>
+                        <feComposite in2="blood" operator="in" result="shine" />
+                        <feMerge>
+                            <feMergeNode in="shaded" />
+                            <feMergeNode in="shine" />
+                        </feMerge>
+                    </filter>
+                    <path fill="#9c0518" filter="url(#wet)" />
+                </svg>
             </div>
         </fieldset>
 
