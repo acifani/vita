@@ -1,3 +1,2 @@
 *.wasm
 wasm_exec.js
-.blood/
