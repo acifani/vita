@@ -1,6 +1,5 @@
 namespace vita
 
-/// A grid drawn like a figure, with `O` for live cells.
 fn grid(drawing: str) -> Vec<u8> {
     let cells: Vec<u8> = []
     for c in drawing.trim().chars() {

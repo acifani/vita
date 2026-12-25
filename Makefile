@@ -8,7 +8,6 @@ test_go:
 test_blood:
 	cd blood && blood test && blood test --seeds 300
 
-# Plays the same games with both builds and compares every generation.
 test_engines: build
 	node --test test/engines.test.mjs
 

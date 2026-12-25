@@ -48,9 +48,7 @@ func (p *ParallelUniverse) rules(cell uint8, row, column uint32) uint8 {
 	return RuleB3S23(cell, p.Neighbors(row, column))
 }
 
-// The ParallelUniverse Neighbors function returns the number of alive neighbors
-// for a given cell. It uses the Moore neighborhood, which includes the eight cells
-// surrounding the given cell, but also extended to adjoining neighbor Universes.
+// Neighbors is MooreNeighbors extended to the adjoining universes.
 func (p *ParallelUniverse) Neighbors(row, column uint32) uint8 {
 	count := uint8(0)
 	r, c := int32(row), int32(column)
@@ -58,7 +56,6 @@ func (p *ParallelUniverse) Neighbors(row, column uint32) uint8 {
 		for _, neighborColumn := range []int32{c - 1, c, c + 1} {
 			switch {
 			case neighborRow == r && neighborColumn == c:
-				// Skip checking the cell itself
 				continue
 			case neighborRow < 0 && neighborColumn < 0:
 				// TODO: check the universe above and to the left for 1 pixel?
@@ -67,9 +64,8 @@ func (p *ParallelUniverse) Neighbors(row, column uint32) uint8 {
 			case neighborRow >= int32(p.height) && neighborColumn < 0:
 				// TODO: check the universe below and to the left for 1 pixel?
 			case neighborRow >= int32(p.height) && neighborColumn >= int32(p.width):
-				// check the universe below and to the right for one pixel?
+				// TODO: check the universe below and to the right for 1 pixel?
 			case neighborRow < 0:
-				// check the universe above
 				if p.TopNeighbor == nil {
 					continue
 				}
@@ -79,7 +75,6 @@ func (p *ParallelUniverse) Neighbors(row, column uint32) uint8 {
 					count++
 				}
 			case neighborRow >= int32(p.height):
-				// check the universe below
 				if p.BottomNeighbor == nil {
 					continue
 				}
@@ -89,7 +84,6 @@ func (p *ParallelUniverse) Neighbors(row, column uint32) uint8 {
 					count++
 				}
 			case neighborColumn < 0:
-				// check the universe to the left
 				if p.LeftNeighbor == nil {
 					continue
 				}
@@ -99,7 +93,6 @@ func (p *ParallelUniverse) Neighbors(row, column uint32) uint8 {
 					count++
 				}
 			case neighborColumn >= int32(p.width):
-				// check the universe to the right
 				if p.RightNeighbor == nil {
 					continue
 				}
@@ -109,7 +102,6 @@ func (p *ParallelUniverse) Neighbors(row, column uint32) uint8 {
 					count++
 				}
 			default:
-				// check the current universe
 				neighborIdx := p.GetIndex(uint32(neighborRow), uint32(neighborColumn))
 				if p.Cell(neighborIdx) != Dead {
 					count++
@@ -127,7 +119,6 @@ func (p *ParallelUniverse) MultiTick() {
 	p.Tick()
 }
 
-// WaitForNeighborsData waits for all neighbors to send their data.
 func (p *ParallelUniverse) WaitForNeighborsData() {
 	var wg sync.WaitGroup
 	if p.TopNeighbor != nil {

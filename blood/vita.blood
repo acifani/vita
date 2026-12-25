@@ -20,7 +20,6 @@ pub const SEEDS: Rule = Rule { birth: 0x004, survive: 0x000 }
 /// B3678/S34678
 pub const DAY_AND_NIGHT: Rule = Rule { birth: 0x1c8, survive: 0x1d8 }
 
-/// The next state of a cell with `neighbours` live neighbours, from 0 to 8.
 pub fn Rule.next(rule: Rule, cell: u8, neighbours: u8) -> u8 {
     let counts = if cell == ALIVE { rule.survive } else { rule.birth }
     if (counts >> neighbours.to_u16()) & 1 == 1 { ALIVE } else { DEAD }
@@ -91,7 +90,6 @@ priv fn sum_columns(cells: [u8], outside: [u8], mut columns: [u8], row: u64, hei
     }
 }
 
-/// Brings a dead cell to life, or the other way round.
 pub fn toggle(mut cells: [u8], width: u64, row: u64, col: u64) {
     let i = row * width + col
     cells[i] = if cells[i] == ALIVE { DEAD } else { ALIVE }

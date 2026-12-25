@@ -29,15 +29,11 @@ func create(height, width uint32) unsafe.Pointer {
 	return unsafe.Pointer(unsafe.SliceData(cells))
 }
 
-// load replaces the universe with the cells in the buffer.
-//
 //go:wasmexport load
 func load() {
 	universe.Write(cells)
 }
 
-// save copies the universe into the buffer.
-//
 //go:wasmexport save
 func save() {
 	universe.Read(cells)

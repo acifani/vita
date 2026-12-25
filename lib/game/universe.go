@@ -56,9 +56,8 @@ func (u *Universe) Dead() bool {
 	return true
 }
 
-// Stable returns true if the universe has reached a stable state.
-// A stable state is one in which no cells have changed between ticks.
-// See https://conwaylife.com/wiki/Still_life for more information.
+// Stable reports whether the last tick changed no cells.
+// See https://conwaylife.com/wiki/Still_life
 func (u *Universe) Stable() bool {
 	return u.stable
 }
@@ -117,10 +116,10 @@ func (u *Universe) ToggleCellAt(row, column uint32) {
 	}
 }
 
-// SetRectangle copies values into the universe, starting at the given cell.
-// Values that fall outside the universe are left out. The start itself can be
-// outside too: a figure centered on row 0 starts at row 0 minus its DeltaX,
-// which wraps around and comes back to 0 when the rows below are added.
+// SetRectangle leaves out values that fall outside the universe. The start
+// itself can be outside too: a figure centered on row 0 starts at row 0 minus
+// its DeltaX, which wraps around and comes back to 0 when the rows below are
+// added.
 func (u *Universe) SetRectangle(startingRow, startingColumn uint32, values [][]uint8) {
 	for i, line := range values {
 		for j, value := range line {

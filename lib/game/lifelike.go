@@ -14,18 +14,14 @@ type LifeLike struct {
 }
 
 var (
-	// Conway is B3/S23, the classic Game of Life.
-	Conway = LifeLike{Birth: 1 << 3, Survive: 1<<2 | 1<<3}
-	// Seeds is B2/S.
-	Seeds = LifeLike{Birth: 1 << 2}
-	// DayAndNight is B3678/S34678.
+	Conway      = LifeLike{Birth: 1 << 3, Survive: 1<<2 | 1<<3}
+	Seeds       = LifeLike{Birth: 1 << 2}
 	DayAndNight = LifeLike{
 		Birth:   1<<3 | 1<<6 | 1<<7 | 1<<8,
 		Survive: 1<<3 | 1<<4 | 1<<6 | 1<<7 | 1<<8,
 	}
 )
 
-// Next returns the next state of a cell with the given number of live neighbors.
 func (l LifeLike) Next(cell uint8, liveNeighbors uint8) uint8 {
 	counts := l.Birth
 	if cell != Dead {
@@ -53,11 +49,11 @@ func (l LifeLike) lanes() []uint64 {
 	return lanes
 }
 
-// TickLifeLike moves the universe on by one generation. It gives the same
-// result as Tick with the matching rule, and is much faster because it works
-// on eight cells at a time. Every cell must be either Dead or Alive. Cells past
-// the edge count as dead, and u.Rules is not used, so a ParallelUniverse or
-// DistributedUniverse has to keep using Tick to see its neighbors.
+// TickLifeLike gives the same result as Tick with the matching rule, and is
+// much faster because it works on eight cells at a time. Every cell must be
+// either Dead or Alive. Cells past the edge count as dead, and u.Rules is not
+// used, so a ParallelUniverse or DistributedUniverse has to keep using Tick to
+// see its neighbors.
 func (u *Universe) TickLifeLike(rule LifeLike) {
 	width := int(u.width)
 	lanes := rule.lanes()
@@ -103,7 +99,6 @@ func (u *Universe) TickLifeLike(rule LifeLike) {
 	u.cells, u.newCells = u.newCells, u.cells
 }
 
-// sumColumns fills sums for the row whose first cell is at start.
 func (u *Universe) sumColumns(sums []uint8, start int) {
 	width := len(sums)
 	copy(sums, u.cells[start:start+width])
@@ -115,7 +110,6 @@ func (u *Universe) sumColumns(sums []uint8, start int) {
 	}
 }
 
-// addCells adds each cell to the sum at the same position.
 func addCells(sums, cells []uint8) {
 	i := 0
 	for ; i+8 <= len(sums); i += 8 {
