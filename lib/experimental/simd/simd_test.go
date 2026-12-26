@@ -88,7 +88,7 @@ func TestSameEditsAsPackageGame(t *testing.T) {
 
 func TestRandomize(t *testing.T) {
 	u := NewUniverse(100, 100)
-	for _, tc := range []struct{ population, min, max int }{{0, 0, 0}, {50, 3000, 5000}, {101, 10000, 10000}} {
+	for _, tc := range []struct{ population, min, max int }{{0, 0, 0}, {50, 4500, 5500}, {100, 10000, 10000}} {
 		u.Randomize(tc.population)
 		if alive := bytes.Count(cellsOf(t, u), []byte{game.Alive}); alive < tc.min || alive > tc.max {
 			t.Errorf("population %d: %d of 10000 cells are alive", tc.population, alive)

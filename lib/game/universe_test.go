@@ -1,6 +1,7 @@
 package game
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -174,6 +175,23 @@ func TestSetRectangleClipsAtTheEdges(t *testing.T) {
 
 		if u.String() != tc.expected {
 			t.Errorf("Expected\n%s\ngot\n%s", tc.expected, u)
+		}
+	}
+}
+
+func TestGliderGunFiresEvery30Generations(t *testing.T) {
+	gun := GliderGun()
+	u := NewUniverse(60, 60)
+	u.SetRectangle(0, 0, gun.Values())
+	alive := func() int { return strings.Count(u.String(), "O") }
+	start := alive()
+
+	for shots := 1; shots <= 3; shots++ {
+		for range 30 {
+			u.Tick()
+		}
+		if got := alive(); got != start+5*shots {
+			t.Errorf("Expected %d live cells after %d shots, got %d", start+5*shots, shots, got)
 		}
 	}
 }

@@ -62,7 +62,7 @@ The result of a full jump doesn't depend on j, so the node stores it. The result
 
 The unsafe Go builds never free memory, so hashlife reserves one block at the start. When it is full, the engine writes the grid out to bytes, forgets every node, and tries again. If a jump doesn't fit in empty memory either, it tries a shorter one. If not even 16 generations fit, `Universe` doubles the memory.
 
-The block has 65,536 nodes, about 2 MB. On a 176×176 grid, more memory was no faster, and 16 times more was slower.
+The block has 65,536 nodes, about 2 MB. On a 176×176 grid, more memory was no faster, and 16 times more was slower. The website gives Blood four times as much for its biggest grid, 704×704, because a random one doesn't fit in less than twice the usual.
 
 `Resize` in Go keeps the block, because the page calls it each time the size slider moves.
 

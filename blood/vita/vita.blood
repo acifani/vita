@@ -159,8 +159,6 @@ pub fn toggle(mut cells: [u8], width: u64, row: u64, col: u64) {
 /// Turns random bytes into cells, so that roughly `population` percent of them are alive.
 pub fn populate(mut cells: [u8], population: u32) {
     for cell in mut cells {
-        let number = cell >> 1
-        if number > 100 { number = number >> 1 }
-        cell = if number.to_u32() < population { ALIVE } else { DEAD }
+        cell = if cell.to_u32() * 100 / 256 < population { ALIVE } else { DEAD }
     }
 }

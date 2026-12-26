@@ -3,8 +3,10 @@ namespace vita.web.hashlife
 
 /// `memory` has to be all zeros for a new grid.
 @export("vita_memory_len")
-pub fn vita_memory_len(_height: u32, _width: u32) -> u32 {
-    vita.hashlife.memory_len(vita.hashlife.NODES).to_u32()
+pub fn vita_memory_len(height: u32, width: u32) -> u32 {
+    // The biggest grid, 704 x 704, doesn't fit in the usual memory.
+    let nodes = if height * width <= 131072 { vita.hashlife.NODES } else { 4 * vita.hashlife.NODES }
+    vita.hashlife.memory_len(nodes).to_u32()
 }
 
 /// Moves on `count` generations. Afterwards, `cells` is out of date until `vita_sync`.

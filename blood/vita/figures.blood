@@ -1,20 +1,21 @@
 namespace vita
 
-/// A square drawing with a line per row, where `O` is alive and `.` is dead.
+/// A drawing with a line per row, where `O` is alive and `.` is dead.
 pub struct Figure {
-    size: u64
+    height: u64
+    width: u64
     drawing: str
 }
 
 /// https://conwaylife.com/wiki/Glider
-pub const GLIDER: Figure = Figure { size: 3, drawing: """
+pub const GLIDER: Figure = Figure { height: 3, width: 3, drawing: """
 .O.
 ..O
 OOO
 """ }
 
 /// https://conwaylife.com/wiki/Pulsar
-pub const PULSAR: Figure = Figure { size: 13, drawing: """
+pub const PULSAR: Figure = Figure { height: 13, width: 13, drawing: """
 ..OOO...OOO..
 .............
 O....O.O....O
@@ -30,18 +31,33 @@ O....O.O....O
 ..OOO...OOO..
 """ }
 
+/// Fires a glider every 30 generations, down and to the right.
+/// https://conwaylife.com/wiki/Gosper_glider_gun
+pub const GLIDER_GUN: Figure = Figure { height: 9, width: 36, drawing: """
+........................O...........
+......................O.O...........
+............OO......OO............OO
+...........O...O....OO............OO
+OO........O.....O...OO..............
+OO........O...O.OO....O.O...........
+..........O.....O.......O...........
+...........O...O....................
+............OO......................
+""" }
+
 /// Draws `figure` with its middle at the given cell. Whatever falls outside the grid is left out.
 pub fn place(mut cells: [u8], height: u64, width: u64, row: u64, col: u64, figure: Figure) {
     let drawing: [u8] = figure.drawing
-    let middle = figure.size / 2
-    for i in 0..figure.size {
-        for j in 0..figure.size {
+    let top = figure.height / 2
+    let left = figure.width / 2
+    for i in 0..figure.height {
+        for j in 0..figure.width {
             // Compare before subtracting: the figure can start above or left of the grid.
-            if row + i < middle || col + j < middle { continue }
-            let r = row + i - middle
-            let c = col + j - middle
+            if row + i < top || col + j < left { continue }
+            let r = row + i - top
+            let c = col + j - left
             if r < height && c < width {
-                let alive = drawing[i * (figure.size + 1) + j] == 'O'
+                let alive = drawing[i * (figure.width + 1) + j] == 'O'
                 cells[r * width + c] = if alive { ALIVE } else { DEAD }
             }
         }

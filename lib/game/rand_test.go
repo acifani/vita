@@ -11,8 +11,8 @@ func TestRandomness(t *testing.T) {
 
 	seen := map[uint8]bool{}
 	for _, number := range numbers {
-		if number > 100 {
-			t.Errorf("Expected a number from 0 to 100, got %d", number)
+		if number > 99 {
+			t.Errorf("Expected a number from 0 to 99, got %d", number)
 		}
 		seen[number] = true
 	}

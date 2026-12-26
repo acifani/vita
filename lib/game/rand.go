@@ -4,14 +4,15 @@ import (
 	"crypto/rand"
 )
 
-// randomNumbers fills numbers with values from 0 to 100.
+// Browsers refuse to give more random bytes than this at once.
+const maxRandomBytes = 65536
+
+// randomNumbers fills numbers with values from 0 to 99, all about as likely.
 func randomNumbers(numbers []uint8) {
-	rand.Read(numbers)
+	for i := 0; i < len(numbers); i += maxRandomBytes {
+		rand.Read(numbers[i:min(i+maxRandomBytes, len(numbers))])
+	}
 	for i, b := range numbers {
-		val := b >> 1
-		if val > 100 {
-			val = val >> 1
-		}
-		numbers[i] = val
+		numbers[i] = uint8(uint32(b) * 100 / 256)
 	}
 }

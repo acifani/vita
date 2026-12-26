@@ -9,6 +9,9 @@ import (
 	"github.com/acifani/vita/lib/game"
 )
 
+// Browsers refuse to give more random bytes than this at once.
+const maxRandomBytes = 65536
+
 var errInvalidLength = errors.New("invalid length")
 
 // Grid has one byte per cell, row by row, and each one is Dead or Alive. Its
@@ -59,14 +62,12 @@ func (g *Grid) SetRectangle(startingRow, startingColumn uint32, values [][]uint8
 
 // Randomize makes roughly livePopulation percent of the cells alive.
 func (g *Grid) Randomize(livePopulation int) {
-	rand.Read(g.Cells)
+	for i := 0; i < len(g.Cells); i += maxRandomBytes {
+		rand.Read(g.Cells[i:min(i+maxRandomBytes, len(g.Cells))])
+	}
 	for i, number := range g.Cells {
-		number >>= 1
-		if number > 100 {
-			number >>= 1
-		}
 		g.Cells[i] = game.Dead
-		if int(number) < livePopulation {
+		if int(number)*100/256 < livePopulation {
 			g.Cells[i] = game.Alive
 		}
 	}
