@@ -1,5 +1,5 @@
-import { drip } from "./drip.js?v=04f16366";
-import { loadBlood, loadGo } from "./engines.js?v=04f16366";
+import { drip } from "./drip.js?v=fc9dd8a8";
+import { loaders } from "./engines.js?v=fc9dd8a8";
 
 // Pixels from one square to the next, for each position of the grid size slider:
 // the smaller the squares, the bigger the grid. They all divide 704, so on a
@@ -20,7 +20,6 @@ const ctx = canvas.getContext("2d");
 let step; // One of STEPS
 let size; // Rows in the grid, and columns too
 
-const loaders = { go: loadGo, blood: loadBlood };
 const engines = {}; // Promises, so that each engine loads once, when first needed
 let engine;
 
@@ -169,52 +168,101 @@ function randomize() {
     draw();
 }
 
+const GO_OPTIONS = ["simd", "unsafe"];
+const goOptions = () => GO_OPTIONS.filter((id) => $(id).checked);
+const labelOf = (id) => document.querySelector(`label[for="${id}"]`).textContent;
+
+const broken = new Set(); // Go options that could not load
+let problem = ""; // To tell the user once
+
+// One of the names in `loaders`
+const chosenEngine = () =>
+    checked("engine") === "blood" ? "blood" : ["go", ...goOptions()].join("-");
+
+// "Go (fast)" has all the options on, so with "Go" there is at most one.
+function describeEngine() {
+    const id = (checked("engine") === "go" && goOptions()[0]) || checked("engine");
+    return labelOf(id);
+}
+
+// Turns off what could not load. If it is still the current choice, picks
+// another one. Returns whether there is one.
+function giveUpOn(name) {
+    if (name === "go" || name === "blood") {
+        problem = `. ${labelOf(name)} could not be loaded.`;
+        $(name).disabled = true;
+        if (name !== chosenEngine()) return true;
+        const other = ["go", "blood"].find((id) => !$(id).disabled);
+        if (!other) return false;
+        $(other).checked = true;
+        for (const id of GO_OPTIONS) $(id).checked = false;
+        return true;
+    }
+    // Old browsers have no SIMD, so if both options are on, blame that one.
+    const option = name.includes("simd") ? "simd" : "unsafe";
+    problem = `. ${labelOf(option)} could not be loaded.`;
+    broken.add(option);
+    $(option).checked = false;
+    $("go-fast").disabled = true;
+    if (checked("engine") === "go-fast") $("go").checked = true;
+    return true;
+}
+
 async function switchEngine() {
-    const name = checked("engine");
+    const name = chosenEngine();
+    for (const id of GO_OPTIONS) $(id).disabled = name === "blood" || broken.has(id);
     $("engine").ariaBusy = true;
     let next;
     try {
         next = await loadEngine(name);
     } catch (error) {
         console.error(`Could not load the ${name} engine`, error);
-        $(name).disabled = true;
-        const other = name === "go" ? "blood" : "go";
-        if ($(other).disabled) return;
-        $(other).checked = true;
-        return switchEngine();
+        if (giveUpOn(name)) return switchEngine();
+        return;
     }
     // Another choice may have been made while this one was loading.
-    if (name !== checked("engine")) return switchEngine();
+    if (name !== chosenEngine()) return switchEngine();
     $("engine").ariaBusy = false;
-    if (next === engine) return;
-
-    // The grid may have changed size since this engine last ran, or while it loaded.
-    next.resize(size, size);
-    if (engine) next.setCells(engine.cells());
-    next.setRule(checked("rules"));
-    engine = next;
-    $("status").textContent = `Running in ${document.querySelector(`label[for="${name}"]`).textContent}`;
+    if (next !== engine) {
+        // The grid may have changed size since this engine last ran, or while it
+        // loaded. Otherwise keep its memory: the unsafe builds never free it.
+        if (next.cells().length !== size * size) next.resize(size, size);
+        if (engine) next.setCells(engine.cells());
+        next.setRule(checked("rules"));
+        engine = next;
+    }
+    $("status").textContent = `Running in ${describeEngine()}${problem}`;
+    problem = "";
 }
 
-// The drop lands on the border of the box below, which runs through the middle
-// of its legend.
+// The drop lands on the border of the box below.
 function dripOnBox() {
-    const legend = $("floor").getBoundingClientRect();
     const edge = $("drip").ownerSVGElement.getBoundingClientRect().top;
-    drip($("drip"), legend.top + legend.height / 2 - edge);
+    drip($("drip"), $("floor").getBoundingClientRect().top - edge);
 }
 
+// "Go" and "Go (fast)" are shortcuts: they turn all the options off or on.
 function onEngineChange() {
-    if (checked("engine") === "blood") dripOnBox();
+    const name = checked("engine");
+    if (name === "blood") dripOnBox();
+    else for (const id of GO_OPTIONS) $(id).checked = name === "go-fast";
     switchEngine();
 }
 
-// Clicking the side that is already on flips the toggle too, like a real switch.
+function onGoOptionChange() {
+    $(goOptions().length === GO_OPTIONS.length ? "go-fast" : "go").checked = true;
+    switchEngine();
+}
+
+// Clicking the engine that is already on moves the toggle to the next one. If it
+// is Go with an option, it first goes back to plain Go.
 function onToggleClick(event) {
     const input = event.target.control;
     if (!input?.checked) return;
     event.preventDefault();
-    $(input.id === "go" ? "blood" : "go").click();
+    if (input.id === "go" && goOptions().length > 0) return onEngineChange();
+    const inputs = [...document.querySelectorAll('input[name="engine"]:enabled')];
+    inputs[(inputs.indexOf(input) + 1) % inputs.length].click();
 }
 
 function onCanvasClick(event) {
@@ -257,6 +305,7 @@ async function start() {
     for (const input of document.querySelectorAll('input[name="rules"]')) {
         input.addEventListener("change", () => engine.setRule(checked("rules")));
     }
+    for (const id of GO_OPTIONS) $(id).addEventListener("change", onGoOptionChange);
     $("engine").addEventListener("click", onToggleClick);
     canvas.addEventListener("click", onCanvasClick);
     $("play-pause").addEventListener("click", () => (animation === null ? play() : pause()));
