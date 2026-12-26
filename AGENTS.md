@@ -1,20 +1,19 @@
 # vita
 
-Conway's Game of Life in WebAssembly, written twice: in Go and in [Blood](https://github.com/anomalyco/blood). The website can swap one for the other in the middle of a game, so both have to behave the same.
+Conway's Game of Life in WebAssembly, in Go and in [Blood](https://github.com/anomalyco/blood). The website swaps engines in the middle of a game, so all of them must play identical games.
 
 ## Layout
 
-- `lib/game`: the game as a Go library, `github.com/acifani/vita/lib/game`. Other projects import it, so keep its exported names working.
-- `lib/experimental`: other implementations of the game in Go, one package each. Their names can change.
-  - `simd`: works on 16 cells at a time.
-  - `hashlife`: another algorithm, which remembers what it has seen. `docs/hashlife.md` explains it.
-  - `internal/grid`: the cells and edits that the two share.
-- `main.go`: the website's engine in Go. The `Makefile` builds it in every combination of two independent choices: the implementation, which `universe*.go` picks with a build tag, and safe or unsafe, which is only about compiler options. Unsafe builds never free memory, so `advance` must not allocate any.
-- `blood/vita`: the game as a Blood package. Other projects can add it, so keep its public names working and don't give it native code or `@export`: they would have to approve it.
-- `blood/vita/hashlife`: hashlife as a Blood package of its own, `vita.hashlife`, with the same rules. Its `Universe` has the same methods as `vita.Universe`, so keep the two in step.
-- `blood/web` and `blood/web/hashlife`: the website's engines in Blood, one for each of those packages. They export the same functions. Blood can't keep anything between calls, so JavaScript owns the memory.
-- `workspace.blood`: lists the Blood packages. It has to be at the top of the repository, or other projects can't add `vita.hashlife`.
-- `public`: the website. `engines.js` gives all the builds the same interface, `index.js` draws the grid, and `drip.js` animates the drop that falls from the engine switch.
+- `lib/game`: the Go library. Other projects import it, so keep its exported names working.
+- `lib/experimental`: other implementations in Go, one package each. Their names can change.
+- `main.go`: the website's engine in Go. The `Makefile` builds every implementation, which `universe*.go` picks with a build tag, both safe and unsafe. Unsafe builds never free memory, so `advance` must allocate nothing.
+- `blood/vita`: the Blood library. Other projects add it, so keep its public names working. Keep native code and `@export` in `blood/web`: a library that has them needs its users' approval.
+- `blood/vita/hashlife`: a second public Blood package, `vita.hashlife`, under the same constraints. Its `Universe` has the same methods as `vita.Universe`. Change both together.
+- `blood/web`, `blood/web/hashlife`: the website's engines in Blood. They export the same functions, and `hashlife` adds `vita_sync`. Exports can't keep state between calls, so JavaScript owns the memory.
+- `workspace.blood`: must stay at the top of the repository, or other projects can't add `vita.hashlife`.
+- `public`: the website. `engines.js` gives all the builds one interface.
+
+Read `docs/hashlife.md` before changing either hashlife package. It has the reasons behind the design, and the mistakes that the tests miss.
 
 ## Development
 
@@ -26,7 +25,7 @@ make test_engines  # build all the engines and check that they play the same gam
 make run           # build and serve the website on http://localhost:8080
 ```
 
-Pushing to `main` deploys the website.
+Run `make test_engines` after changing any engine. Pushing to `main` deploys the website.
 
 ## Versions
 
@@ -36,4 +35,4 @@ Pushing to `main` deploys the website.
 
 ## Releases
 
-The two libraries share this repository, so their tags differ: `v1.2.3` for Go and `blood-v0.2.0` for Blood. A plain `v` tag always releases the Go library. The Blood tag covers both packages. Its version is also in `blood/vita/package.blood`, `blood/vita/hashlife/package.blood` and the README.
+The Go and Blood libraries have separate tags: `v1.2.3` releases Go, and `blood-v1.2.3` releases both Blood packages. For Blood, first set the version in `blood/vita/package.blood`, `blood/vita/hashlife/package.blood` and the README.

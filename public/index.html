@@ -485,9 +485,9 @@
                 <label for="hashlife">Hashlife</label>
             </div>
             <p class="hint">
-                SIMD: works on 16 cells at a time. Unsafe: never frees memory and skips safety checks.
-                Go (fast) is both. Hashlife: remembers what it has already seen, in Go or in Blood.
-                It gets very fast once the grid settles, but is slow with Seeds, and has no SIMD.
+                SIMD works on 16 cells at a time. Unsafe never frees memory and skips safety checks.
+                Go (fast) uses both. Hashlife reuses results for squares it has seen before, so it speeds up
+                once the grid settles. It is slow with Seeds, and turns SIMD off.
             </p>
         </details>
 
