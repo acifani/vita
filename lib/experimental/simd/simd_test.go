@@ -53,6 +53,21 @@ func TestSameGameAsPackageGame(t *testing.T) {
 	}
 }
 
+func TestAdvance(t *testing.T) {
+	expected, u := game.NewUniverse(24, 33), NewUniverse(24, 33)
+	expected.Randomize(50)
+	if _, err := u.Write(cellsOf(t, expected)); err != nil {
+		t.Fatal(err)
+	}
+	for _, count := range []uint32{0, 1, 2, 15, 16} {
+		expected.Advance(count, game.Conway)
+		u.Advance(count, game.Conway)
+		if !bytes.Equal(cellsOf(t, u), cellsOf(t, expected)) {
+			t.Fatalf("different after advancing %d generations", count)
+		}
+	}
+}
+
 func TestSameEditsAsPackageGame(t *testing.T) {
 	const height, width = 20, 30
 	expected, u := game.NewUniverse(height, width), NewUniverse(height, width)

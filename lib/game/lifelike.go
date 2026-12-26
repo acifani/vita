@@ -109,6 +109,13 @@ func (u *Universe) TickLifeLike(rule LifeLike) {
 	u.cells, u.newCells = u.newCells, u.cells
 }
 
+// Advance gives the same result as calling TickLifeLike count times.
+func (u *Universe) Advance(count uint32, rule LifeLike) {
+	for range count {
+		u.TickLifeLike(rule)
+	}
+}
+
 func (u *Universe) sumColumns(sums []uint8, start int) {
 	width := len(sums)
 	copy(sums, u.cells[start:start+width])

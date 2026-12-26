@@ -1,0 +1,5 @@
+Package {
+    name: "vita.web.hashlife"
+    deps: [Dep { name: "vita.hashlife" }, Dep { name: "vita.web" }]
+    ffi: Ffi { symbols: ["vita_*"] }
+}

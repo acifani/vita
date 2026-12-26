@@ -1,0 +1,113 @@
+namespace vita.hashlife
+
+priv fn random_cells(size: u64, mut random: std.rand.Rng) -> Vec<u8> {
+    let cells = Vec.filled(size, vita.DEAD)
+    for cell in mut cells { cell = if random.below(100) < 40 { vita.ALIVE } else { vita.DEAD } }
+    cells
+}
+
+/// Plays the same game with `vita.Universe`.
+priv fn expect(cells: Vec<u8>, height: u64, width: u64, count: u64, rule: vita.Rule) -> Vec<u8> {
+    let u = vita.Universe.new(height, width)
+    u.write(cells)
+    u.advance(count, rule)
+    let after = cells.clone()
+    u.read(mut after)
+    after
+}
+
+priv fn cells_of(u: Universe) -> Vec<u8> {
+    let cells = Vec.filled(u.size(), vita.DEAD)
+    u.read(mut cells)
+    cells
+}
+
+test "advance plays the same game as vita" (seed: u64, mut random: std.Tape) {
+    let height = random.pick(24) + 1
+    let width = random.pick(40) + 1
+    let rules: [vita.Rule; 3] = [vita.CONWAY, vita.SEEDS, vita.DAY_AND_NIGHT]
+    // This little memory fills up all the time.
+    let memory = Vec.filled(memory_len(2048), 0u32)
+    let cells = random_cells(height * width, mut std.rand.seeded(seed))
+    let expected = cells.clone()
+    for _ in 0..4 {
+        // The rule changes in the middle of the game.
+        let rule = rules[random.pick(3)]
+        let count = random.pick(40)
+        assert advance(mut memory, mut cells, height, width, count, rule) == 0
+        expected = expect(expected, height, width, count, rule)
+        if random.pick(2) == 0 {
+            sync(mut memory, mut cells, height, width)
+            assert cells == expected
+            cells[0] = vita.ALIVE
+            expected[0] = vita.ALIVE
+        }
+    }
+    sync(mut memory, mut cells, height, width)
+    assert cells == expected
+}
+
+test "all kinds of sizes and jumps play the same game as vita" {
+    let random = std.rand.seeded(1)
+    // Smaller than the smallest node, exactly a node, one cell more, and long.
+    let sizes: Vec<(u64, u64)> = [(1, 1), (1, 20), (20, 1), (16, 16), (17, 5), (65, 64), (90, 130)]
+    for size in sizes {
+        let u = Universe.new(size.0, size.1)
+        let expected = random_cells(size.0 * size.1, mut random)
+        u.write(expected)
+        for count in [0u64, 1, 2, 3, 16, 15, 1, 64, 100, 500, 1] {
+            u.advance(count, vita.CONWAY)
+            expected = expect(expected, size.0, size.1, count, vita.CONWAY)
+            assert cells_of(u) == expected
+        }
+    }
+}
+
+test "advance says when the memory is too small" {
+    let memory = Vec.filled(memory_len(256), 0u32)
+    let cells = random_cells(100 * 100, mut std.rand.seeded(1))
+    let before = cells.clone()
+    assert advance(mut memory, mut cells, 100, 100, 5, vita.CONWAY) == 5
+    assert cells == before
+}
+
+test "a big universe gets more memory" {
+    let start = random_cells(700 * 700, mut std.rand.seeded(1))
+    let u = Universe.new(700, 700)
+    u.write(start)
+    u.advance(20, vita.DAY_AND_NIGHT)
+    assert u.memory.len() > memory_len(NODES)
+    assert cells_of(u) == expect(start, 700, 700, 20, vita.DAY_AND_NIGHT)
+}
+
+test "edits to a universe match the ones in vita" {
+    let u = Universe.new(30, 50)
+    let expected = vita.Universe.new(30, 50)
+    let cells = Vec.filled(1500, vita.DEAD)
+    for i in 0u64..30 {
+        u.place(i, 2 * i, vita.PULSAR)
+        u.toggle(29 - i, i)
+        u.advance(i, vita.CONWAY)
+        expected.place(i, 2 * i, vita.PULSAR)
+        expected.toggle(29 - i, i)
+        expected.advance(i, vita.CONWAY)
+        expected.read(mut cells)
+        assert cells_of(u) == cells
+    }
+}
+
+test "a universe has the size it was made with, and starts empty" {
+    let u = Universe.new(3, 5)
+    assert u.height() == 3
+    assert u.width() == 5
+    assert cells_of(u) == Vec.filled(15, vita.DEAD)
+}
+
+test "randomize replaces what was there" {
+    let u = Universe.new(50, 50)
+    let random = std.rand.seeded(1)
+    u.randomize(50, mut random)
+    u.advance(3, vita.CONWAY)
+    u.randomize(101, mut random)
+    assert cells_of(u) == Vec.filled(2500, vita.ALIVE)
+}

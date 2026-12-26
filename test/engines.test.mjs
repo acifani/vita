@@ -1,4 +1,4 @@
-// Checks that all the Go builds and the Blood one play the same game. Run `make build` first.
+// Checks that all the builds of the Go and Blood engines play the same game. Run `make build` first.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
@@ -49,6 +49,25 @@ for (const rule of ["conway", "seeds", "daynight"]) {
     });
 }
 
+test("many generations at once are the same as one by one", async () => {
+    const engines = await allEngines();
+    const [go] = engines;
+    go.randomize(50);
+    let cells = go.cells().slice();
+
+    for (const count of [0, 1, 2, 3, 15, 16, 21, 100]) {
+        go.setCells(cells);
+        for (let i = 0; i < count; i++) go.tick();
+        const expected = go.cells().slice();
+        for (const engine of engines) {
+            engine.setCells(cells);
+            engine.advance(count);
+            assert.deepEqual(engine.cells(), expected, `${count} generations`);
+        }
+        cells = expected;
+    }
+});
+
 test("a new size starts empty and keeps the rule", async () => {
     const engines = await allEngines();
     const [go, ...others] = engines;
@@ -91,17 +110,34 @@ test("clicks do the same, also at the edges", async () => {
     assert.ok(alive(go) > 0);
 });
 
-// The unsafe builds never free memory, so a tick must not allocate any.
-for (const name of ["go-unsafe", "go-simd-unsafe"]) {
+// The unsafe builds never free memory, so advancing must not allocate any.
+for (const name of Object.keys(loaders).filter((name) => name.includes("unsafe"))) {
     test(`${name} does not run out of memory`, async (t) => {
         const instantiate = t.mock.method(WebAssembly, "instantiateStreaming");
         const engine = await loaders[name](HEIGHT, WIDTH);
         const { instance } = await instantiate.mock.calls[0].result;
+        const used = () => instance.exports.memory.buffer.byteLength;
         engine.randomize(50);
         engine.tick();
-        const before = instance.exports.memory.buffer.byteLength;
-        for (let i = 0; i < 100_000; i++) engine.tick();
-        assert.equal(instance.exports.memory.buffer.byteLength, before);
+        const before = used();
+        engine.advance(100_000);
+        assert.equal(used(), before);
+
+        // Seeds never settles, so this fills the memory of hashlife many times.
+        engine.setRule("seeds");
+        for (let i = 0; i < 100; i++) {
+            engine.randomize(50);
+            engine.advance(100);
+        }
+        assert.equal(used(), before);
+
+        // A new size does allocate, but no more than its cells need.
+        for (let i = 0; i < 100; i++) {
+            engine.resize(HEIGHT, WIDTH + (i % 2));
+            engine.randomize(50);
+            engine.tick();
+        }
+        assert.ok(used() - before < 2 ** 20, `${used() - before} bytes more`);
     });
 }
 

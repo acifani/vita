@@ -1,0 +1,189 @@
+/// The same games as `vita`, with another algorithm: it remembers what became of every square of
+/// cells it has seen. It is very fast once a grid has settled, and slow while it is chaotic. It
+/// needs many generations per call to `advance`, ideally a multiple of 16.
+/// See https://github.com/acifani/vita/blob/main/docs/hashlife.md for how it works.
+namespace vita.hashlife
+
+/// Enough for 176 x 176 cells, in about 2 MB. More nodes are not faster.
+pub const NODES: u64 = 65536
+
+/// The first jumps are of 2^4 generations.
+priv const START_STEP: u32 = 4
+
+/// The length of the memory that `advance` needs for a number of nodes, which has to be a power of
+/// two and at least 256.
+pub fn memory_len(nodes: u64) -> u64 { HEADER + nodes * WORDS_PER_NODE }
+
+/// Moves `cells` on by `count` generations. Cells past the edge count as dead.
+///
+/// `memory` keeps what is remembered from one call to the next. For a new grid it has to be all
+/// zeros, and `memory_len` long. Afterwards the grid is only in there: call `sync` before using
+/// `cells`.
+///
+/// Returns how many generations are left because the memory is too small for this grid, which is 0
+/// if all went well. Then `cells` is up to date, and a bigger memory can do the rest.
+pub fn advance(
+    mut memory: [u32],
+    mut cells: [u8],
+    height: u64,
+    width: u64,
+    count: u64,
+    rule: vita.Rule,
+) -> u64 {
+    let grid = Grid { height, width, level: level_for(height, width) }
+    let tree = tree_for(memory.len(), rule)
+    let rule_word = rule.birth.to_u32() | (rule.survive.to_u32() << 16)
+    if memory[USED] == 0 || memory[RULE] != rule_word {
+        sync(mut memory, mut cells, height, width)
+        if memory[USED] == 0 { memory[STEP] = START_STEP }
+        forget(mut memory, tree)
+        memory[RULE] = rule_word
+    }
+
+    let left = count
+    while left > 0 {
+        if memory[ROOT] == NONE {
+            memory[ROOT] = pack(mut memory, tree, cells, grid, 0, 0, grid.level)
+        }
+        let step = std.num.min(memory[STEP], longest_step(left))
+        let used = memory[USED]
+        let next = jump(mut memory, tree, grid.level, step)
+        if next == NONE {
+            // Forget everything but the grid, and try again. If it was all forgotten already, the
+            // jump is too long, or the memory too small even for a short one.
+            sync(mut memory, mut cells, height, width)
+            if memory[CLEARED] == 1 {
+                if step <= START_STEP { return left }
+                memory[STEP] = step - 1
+            }
+            forget(mut memory, tree)
+            memory[CLEARED] = 1
+            continue
+        }
+        memory[ROOT] = next
+        memory[CLEARED] = 0
+        left -= 1u64 << step.to_u64()
+        // Try a longer jump next time, if this one needed little memory.
+        if step == memory[STEP] && (memory[USED] - used).to_u64() < tree.nodes / 4 {
+            memory[STEP] = step + 1
+        }
+    }
+    0
+}
+
+/// Brings `cells` up to date. It can be changed afterwards, and the next `advance` starts from it.
+pub fn sync(mut memory: [u32], mut cells: [u8], height: u64, width: u64) {
+    if memory[ROOT] == NONE { return }
+    read(memory, mut cells, height, width)
+    memory[ROOT] = NONE
+}
+
+/// The biggest power of two that is not more than `count`, as an exponent.
+priv fn longest_step(count: u64) -> u32 {
+    let step: u32 = 0
+    while step < 31 && (count >> (step + 1).to_u64()) > 0 { step += 1 }
+    step
+}
+
+/// The grid after 2^step generations, or `NONE` if it doesn't fit.
+priv fn jump(mut memory: [u32], tree: Tree, grid_level: u32, step: u32) -> u32 {
+    let root = memory[ROOT]
+    let level = grid_level
+    // The result of a node is its middle, so the grid needs walls around it, and more of them for
+    // a longer jump.
+    while level == grid_level || level - 2 < step {
+        root = surround(mut memory, tree, root, level)
+        level += 1
+        if root == NONE { return NONE }
+    }
+    root = result_of(mut memory, tree, root, level, step)
+    level -= 1
+    while root != NONE && level > grid_level {
+        root = middle(mut memory, tree, root, level)
+        level -= 1
+    }
+    root
+}
+
+@derive(Copy)
+priv struct Grid {
+    height: u64
+    width: u64
+    level: u32
+}
+
+/// The level of the smallest node that the grid fits in.
+priv fn level_for(height: u64, width: u64) -> u32 {
+    let level = BASE_LEVEL
+    while side(level) < std.num.max(height, width) { level += 1 }
+    level
+}
+
+/// Makes a node out of the cells from the given one, down and to the right.
+priv fn pack(
+    mut memory: [u32],
+    tree: Tree,
+    cells: [u8],
+    grid: Grid,
+    row: u64,
+    col: u64,
+    level: u32,
+) -> u32 {
+    if level > LEAF_LEVEL {
+        let half = side(level - 1)
+        let nw = pack(mut memory, tree, cells, grid, row, col, level - 1)
+        let ne = pack(mut memory, tree, cells, grid, row, col + half, level - 1)
+        let sw = pack(mut memory, tree, cells, grid, row + half, col, level - 1)
+        let se = pack(mut memory, tree, cells, grid, row + half, col + half, level - 1)
+        return join(mut memory, tree, nw, ne, sw, se)
+    }
+
+    let alive: u64 = 0
+    let inside: u64 = 0
+    for r in 0u64..8 {
+        for c in 0u64..8 {
+            if row + r < grid.height && col + c < grid.width {
+                let bit = 8 * r + c
+                alive = alive | (cells[(row + r) * grid.width + col + c].to_u64() << bit)
+                inside = inside | (1u64 << bit)
+            }
+        }
+    }
+    leaf(mut memory, tree, alive, inside)
+}
+
+/// Writes the grid in `memory`, which must have one, into `cells`.
+priv fn read(memory: [u32], mut cells: [u8], height: u64, width: u64) {
+    let level = level_for(height, width)
+    unpack(memory, mut cells, Grid { height, width, level }, memory[ROOT], 0, 0, level)
+}
+
+/// The opposite of `pack`.
+priv fn unpack(
+    memory: [u32],
+    mut cells: [u8],
+    grid: Grid,
+    id: u32,
+    row: u64,
+    col: u64,
+    level: u32,
+) {
+    if row >= grid.height || col >= grid.width { return }
+    if level > LEAF_LEVEL {
+        let half = side(level - 1)
+        unpack(memory, mut cells, grid, field(memory, id, NW), row, col, level - 1)
+        unpack(memory, mut cells, grid, field(memory, id, NE), row, col + half, level - 1)
+        unpack(memory, mut cells, grid, field(memory, id, SW), row + half, col, level - 1)
+        unpack(memory, mut cells, grid, field(memory, id, SE), row + half, col + half, level - 1)
+        return
+    }
+
+    let alive = alive_bits(memory, id)
+    for r in 0u64..8 {
+        for c in 0u64..8 {
+            if row + r < grid.height && col + c < grid.width {
+                cells[(row + r) * grid.width + col + c] = ((alive >> (8 * r + c)) & 1).to_u8()
+            }
+        }
+    }
+}

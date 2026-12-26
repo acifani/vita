@@ -1,0 +1,77 @@
+namespace vita.hashlife
+
+/// A game with its grid, like `vita.Universe` and with the same methods. It takes care of the
+/// memory that `advance` leaves to the caller.
+pub struct Universe {
+    priv height: u64
+    priv width: u64
+    priv cells: Vec<u8>
+    priv memory: Vec<u32>
+}
+
+/// Every cell starts dead.
+pub fn Universe.new(height: u64, width: u64) -> Universe {
+    Universe {
+        height,
+        width,
+        cells: Vec.filled(height * width, vita.DEAD),
+        memory: Vec.filled(memory_len(NODES), 0),
+    }
+}
+
+pub fn Universe.height(u: Universe) -> u64 { u.height }
+
+pub fn Universe.width(u: Universe) -> u64 { u.width }
+
+/// The number of cells.
+pub fn Universe.size(u: Universe) -> u64 { u.cells.len() }
+
+/// Copies every cell into `cells`: one byte each, row by row, either `vita.DEAD` or `vita.ALIVE`.
+pub fn Universe.read(u: Universe, mut cells: [u8]) requires cells.len == u.cells.len() {
+    if u.memory[ROOT] == NONE {
+        let _ = std.slice.copy_from(mut cells, u.cells)
+    } else {
+        read(u.memory, mut cells, u.height, u.width)
+    }
+}
+
+/// Replaces every cell. The layout is the same as in `read`.
+pub fn Universe.write(mut u: Universe, cells: [u8]) requires cells.len == u.cells.len() {
+    u.sync()
+    let _ = std.slice.copy_from(mut u.cells, cells)
+}
+
+/// Moves on one generation. `advance` is much faster for more than one.
+pub fn Universe.tick(mut u: Universe, rule: vita.Rule) { u.advance(1, rule) }
+
+/// Moves on `count` generations. Cells past the edge count as dead.
+pub fn Universe.advance(mut u: Universe, count: u64, rule: vita.Rule) {
+    let left = count
+    loop {
+        left = advance(mut u.memory, mut u.cells, u.height, u.width, left, rule)
+        if left == 0 { return }
+        let nodes = (u.memory.len() - HEADER) / WORDS_PER_NODE
+        u.memory = Vec.filled(memory_len(2 * nodes), 0)
+    }
+}
+
+/// Brings a dead cell to life, or the other way round.
+pub fn Universe.toggle(mut u: Universe, row: u64, col: u64) {
+    u.sync()
+    vita.toggle(mut u.cells, u.width, row, col)
+}
+
+/// Draws `figure` with its middle at the given cell. Whatever falls outside the grid is left out.
+pub fn Universe.place(mut u: Universe, row: u64, col: u64, figure: vita.Figure) {
+    u.sync()
+    vita.place(mut u.cells, u.height, u.width, row, col, figure)
+}
+
+/// Fills the grid at random, so that roughly `population` percent of the cells are alive.
+pub fn Universe.randomize(mut u: Universe, population: u32, mut random: std.rand.Rng) {
+    u.sync()
+    for cell in mut u.cells { cell = random.next().to_u8() }
+    vita.populate(mut u.cells, population)
+}
+
+priv fn Universe.sync(mut u: Universe) { sync(mut u.memory, mut u.cells, u.height, u.width) }

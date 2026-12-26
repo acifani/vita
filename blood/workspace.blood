@@ -1,4 +1,0 @@
-Workspace {
-    members: ["vita", "web"]
-    toolchain: "0.0.23"
-}

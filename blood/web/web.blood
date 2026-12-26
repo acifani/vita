@@ -1,16 +1,44 @@
 /// What the website calls. JavaScript owns the memory, so every function gets the grid as a
-/// pointer and a length, and keeps nothing between calls.
+/// pointer and a length, and keeps nothing between calls. `vita.web.hashlife` exports the same
+/// functions for the other algorithm.
 namespace vita.web
 
-@export("vita_tick")
-pub fn vita_tick(cells: [u8], mut next: [u8], height: u32, width: u32, rule: u32) {
-    let chosen = match rule {
+/// How many items the `memory` of `vita_advance` needs. They take up to four bytes each.
+@export("vita_memory_len")
+pub fn vita_memory_len(height: u32, width: u32) -> u32 { height * width }
+
+/// Moves on `count` generations. `memory` is where every other generation goes.
+@export("vita_advance")
+pub fn vita_advance(
+    mut cells: [u8],
+    mut memory: [u8],
+    height: u32,
+    width: u32,
+    count: u32,
+    rule: u32,
+) {
+    let h = height.to_u64()
+    let w = width.to_u64()
+    let chosen = rule_for(rule)
+    for _ in 0..count / 2 {
+        vita.tick(cells, mut memory, h, w, chosen)
+        vita.tick(memory, mut cells, h, w, chosen)
+    }
+    if count % 2 == 1 {
+        vita.tick(cells, mut memory, h, w, chosen)
+        let _ = std.slice.copy_from(mut cells, memory)
+    }
+}
+
+pub fn rule_for(id: u32) -> vita.Rule {
+    match id {
         1 => vita.SEEDS
         2 => vita.DAY_AND_NIGHT
         _ => vita.CONWAY
     }
-    vita.tick(cells, mut next, height.to_u64(), width.to_u64(), chosen)
 }
+
+pub fn figure_for(id: u32) -> vita.Figure { if id == 0 { vita.GLIDER } else { vita.PULSAR } }
 
 @export("vita_toggle")
 pub fn vita_toggle(mut cells: [u8], width: u32, row: u32, col: u32) {
@@ -19,8 +47,8 @@ pub fn vita_toggle(mut cells: [u8], width: u32, row: u32, col: u32) {
 
 @export("vita_place")
 pub fn vita_place(mut cells: [u8], height: u32, width: u32, row: u32, col: u32, figure: u32) {
-    let chosen = if figure == 0 { vita.GLIDER } else { vita.PULSAR }
-    vita.place(mut cells, height.to_u64(), width.to_u64(), row.to_u64(), col.to_u64(), chosen)
+    let h = height.to_u64()
+    vita.place(mut cells, h, width.to_u64(), row.to_u64(), col.to_u64(), figure_for(figure))
 }
 
 /// `cells` holds random bytes on the way in, and cells on the way out.

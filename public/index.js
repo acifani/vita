@@ -92,9 +92,9 @@ const SPEEDS = [5, 15, 30, 60, 250, 1000, 10_000, MAX];
 // per second this leaves about 4 for drawing and for the rest of the page.
 const TIME_LIMIT = 12;
 
-// How many generations to run between looks at the clock. It is odd so that
-// blinkers, which repeat every two generations, don't look frozen at full speed.
-const BATCH = 15;
+// How many generations to run between looks at the clock. Hashlife needs it to be
+// a multiple of 16.
+const BATCH = 16;
 
 let animation = null;
 let speed;
@@ -114,11 +114,16 @@ function setSpeed() {
 // Runs up to `count` generations, and returns how many fit in the time limit.
 function run(count) {
     const end = performance.now() + TIME_LIMIT;
-    for (let done = 0; done < count; done++) {
-        if (done % BATCH === 0 && performance.now() >= end) return done;
-        engine.tick();
+    let done = 0;
+    while (count - done > BATCH && performance.now() < end) {
+        engine.advance(BATCH);
+        done += BATCH;
     }
-    return count;
+    // If the time is up, run just one more. That makes the total odd, so that
+    // blinkers, which repeat every two generations, don't look frozen.
+    const rest = count - done > BATCH ? 1 : count - done;
+    engine.advance(rest);
+    return done + rest;
 }
 
 // The screen shows only the last generation of each frame, so the game can go
@@ -172,17 +177,25 @@ const GO_OPTIONS = ["simd", "unsafe"];
 const goOptions = () => GO_OPTIONS.filter((id) => $(id).checked);
 const labelOf = (id) => document.querySelector(`label[for="${id}"]`).textContent;
 
-const broken = new Set(); // Go options that could not load
+const broken = new Set(); // Options that could not load
 let problem = ""; // To tell the user once
 
-// One of the names in `loaders`
-const chosenEngine = () =>
-    checked("engine") === "blood" ? "blood" : ["go", ...goOptions()].join("-");
+// Which options have no effect on the current choice
+const unused = (id) =>
+    (checked("engine") === "blood" && id !== "hashlife") || (id === "simd" && $("hashlife").checked);
 
-// "Go (fast)" has all the options on, so with "Go" there is at most one.
+// One of the names in `loaders`
+function chosenEngine() {
+    const language = checked("engine") === "blood" ? "blood" : "go";
+    const options = ["hashlife", "simd", "unsafe"].filter((id) => $(id).checked && !unused(id));
+    return [language, ...options].join("-");
+}
+
+// "Go (fast)" has all the Go options on, so with "Go" there is at most one.
 function describeEngine() {
-    const id = (checked("engine") === "go" && goOptions()[0]) || checked("engine");
-    return labelOf(id);
+    const option = checked("engine") === "go" && goOptions().find((id) => !unused(id));
+    const name = labelOf(option || checked("engine"));
+    return $("hashlife").checked ? `${name} with hashlife` : name;
 }
 
 // Turns off what could not load. If it is still the current choice, picks
@@ -198,11 +211,12 @@ function giveUpOn(name) {
         for (const id of GO_OPTIONS) $(id).checked = false;
         return true;
     }
-    // Old browsers have no SIMD, so if both options are on, blame that one.
-    const option = name.includes("simd") ? "simd" : "unsafe";
+    // Old browsers have no SIMD, so if two options are on, blame that one.
+    const option = ["simd", "hashlife", "unsafe"].find((id) => name.includes(id));
     problem = `. ${labelOf(option)} could not be loaded.`;
     broken.add(option);
     $(option).checked = false;
+    if (option === "hashlife") return true;
     $("go-fast").disabled = true;
     if (checked("engine") === "go-fast") $("go").checked = true;
     return true;
@@ -210,7 +224,7 @@ function giveUpOn(name) {
 
 async function switchEngine() {
     const name = chosenEngine();
-    for (const id of GO_OPTIONS) $(id).disabled = name === "blood" || broken.has(id);
+    for (const id of [...GO_OPTIONS, "hashlife"]) $(id).disabled = unused(id) || broken.has(id);
     $("engine").ariaBusy = true;
     let next;
     try {
@@ -306,6 +320,7 @@ async function start() {
         input.addEventListener("change", () => engine.setRule(checked("rules")));
     }
     for (const id of GO_OPTIONS) $(id).addEventListener("change", onGoOptionChange);
+    $("hashlife").addEventListener("change", switchEngine);
     $("engine").addEventListener("click", onToggleClick);
     canvas.addEventListener("click", onCanvasClick);
     $("play-pause").addEventListener("click", () => (animation === null ? play() : pause()));

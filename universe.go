@@ -1,4 +1,4 @@
-//go:build wasm && !simd
+//go:build wasm && !simd && !hashlife
 
 package main
 

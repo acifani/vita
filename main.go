@@ -41,9 +41,18 @@ func save() {
 	universe.Read(cells)
 }
 
+// advance moves on count generations.
+//
+//go:wasmexport advance
+func advance(count uint32) {
+	universe.Advance(count, rule)
+}
+
+// tick is short for advance(1).
+//
 //go:wasmexport tick
 func tick() {
-	universe.TickLifeLike(rule)
+	advance(1)
 }
 
 //go:wasmexport setRule
