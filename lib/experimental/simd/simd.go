@@ -139,10 +139,48 @@ func aliveStates(rule game.LifeLike) (states [18]uint8, count int) {
 	return states, count
 }
 
+// LLVM does the cells left over after the last group of 16 one by one, which is
+// slow. So the functions below stop at that group, and then do the last 16 cells
+// of the row together. Some of them are done twice, which changes nothing.
+//
+// A width that is a multiple of 16 has its own branch, because it gets slower if
+// it shares the code with the others.
+
+func addRows(sums, above, row, below []uint8) {
+	n := len(sums)
+	if n <= 16 || n%16 == 0 {
+		addRowsLoop(sums, above, row, below)
+		return
+	}
+	addRowsLoop(sums[:n&^15], above, row, below)
+	addRowsLoop(sums[n-16:], above[n-16:], row[n-16:], below[n-16:])
+}
+
+// setAlive also fills states, for addAlive.
+func setAlive(next, states, columns, row []uint8, a, b, c uint8) {
+	n := len(next)
+	if n <= 16 || n%16 == 0 {
+		setAliveLoop(next, states, columns, row, a, b, c)
+		return
+	}
+	setAliveLoop(next[:n&^15], states, columns, row, a, b, c)
+	setAliveLoop(next[n-16:], states[n-16:], columns[n-16:], row[n-16:], a, b, c)
+}
+
+func addAlive(next, states []uint8, a, b, c uint8) {
+	n := len(next)
+	if n <= 16 || n%16 == 0 {
+		addAliveLoop(next, states, a, b, c)
+		return
+	}
+	addAliveLoop(next[:n&^15], states, a, b, c)
+	addAliveLoop(next[n-16:], states[n-16:], a, b, c)
+}
+
 // The loops below first cut every row to the same length, so that the compiler
 // can tell that no index is out of bounds and leave out the checks.
 
-func addRows(sums, above, row, below []uint8) {
+func addRowsLoop(sums, above, row, below []uint8) {
 	n := len(sums)
 	above, row, below = above[:n], row[:n], below[:n]
 	for i := range sums {
@@ -150,8 +188,7 @@ func addRows(sums, above, row, below []uint8) {
 	}
 }
 
-// setAlive also fills states, for addAlive.
-func setAlive(next, states, columns, row []uint8, a, b, c uint8) {
+func setAliveLoop(next, states, columns, row []uint8, a, b, c uint8) {
 	n := len(next)
 	states, row = states[:n], row[:n]
 	left, middle, right := columns[:n], columns[1:n+1], columns[2:n+2]
@@ -163,7 +200,7 @@ func setAlive(next, states, columns, row []uint8, a, b, c uint8) {
 	}
 }
 
-func addAlive(next, states []uint8, a, b, c uint8) {
+func addAliveLoop(next, states []uint8, a, b, c uint8) {
 	states = states[:len(next)]
 	for i := range next {
 		state := states[i]
