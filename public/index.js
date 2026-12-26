@@ -170,6 +170,10 @@ function randomize() {
 
 const GO_OPTIONS = ["simd", "unsafe"];
 const goOptions = () => GO_OPTIONS.filter((id) => $(id).checked);
+const labelOf = (id) => document.querySelector(`label[for="${id}"]`).textContent;
+
+const broken = new Set(); // Go options that could not load
+let problem = ""; // To tell the user once
 
 // One of the names in `loaders`
 const chosenEngine = () =>
@@ -178,37 +182,57 @@ const chosenEngine = () =>
 // "Go (fast)" has all the options on, so with "Go" there is at most one.
 function describeEngine() {
     const id = (checked("engine") === "go" && goOptions()[0]) || checked("engine");
-    return document.querySelector(`label[for="${id}"]`).textContent;
+    return labelOf(id);
+}
+
+// Turns off what could not load. If it is still the current choice, picks
+// another one. Returns whether there is one.
+function giveUpOn(name) {
+    if (name === "go" || name === "blood") {
+        problem = `. ${labelOf(name)} could not be loaded.`;
+        $(name).disabled = true;
+        if (name !== chosenEngine()) return true;
+        const other = ["go", "blood"].find((id) => !$(id).disabled);
+        if (!other) return false;
+        $(other).checked = true;
+        for (const id of GO_OPTIONS) $(id).checked = false;
+        return true;
+    }
+    // Old browsers have no SIMD, so if both options are on, blame that one.
+    const option = name.includes("simd") ? "simd" : "unsafe";
+    problem = `. ${labelOf(option)} could not be loaded.`;
+    broken.add(option);
+    $(option).checked = false;
+    $("go-fast").disabled = true;
+    if (checked("engine") === "go-fast") $("go").checked = true;
+    return true;
 }
 
 async function switchEngine() {
     const name = chosenEngine();
-    for (const id of GO_OPTIONS) $(id).disabled = name === "blood";
+    for (const id of GO_OPTIONS) $(id).disabled = name === "blood" || broken.has(id);
     $("engine").ariaBusy = true;
     let next;
     try {
         next = await loadEngine(name);
     } catch (error) {
         console.error(`Could not load the ${name} engine`, error);
-        // Without its options, Go may still work: old browsers have no SIMD.
-        if (name === "go" || name === "blood") $(name).disabled = true;
-        const other = ["go", "blood"].find((id) => !$(id).disabled);
-        if (!other) return;
-        $(other).checked = true;
-        for (const id of GO_OPTIONS) $(id).checked = false;
-        return switchEngine();
+        if (giveUpOn(name)) return switchEngine();
+        return;
     }
     // Another choice may have been made while this one was loading.
     if (name !== chosenEngine()) return switchEngine();
     $("engine").ariaBusy = false;
-    if (next === engine) return;
-
-    // The grid may have changed size since this engine last ran, or while it loaded.
-    next.resize(size, size);
-    if (engine) next.setCells(engine.cells());
-    next.setRule(checked("rules"));
-    engine = next;
-    $("status").textContent = `Running in ${describeEngine()}`;
+    if (next !== engine) {
+        // The grid may have changed size since this engine last ran, or while it
+        // loaded. Otherwise keep its memory: the unsafe builds never free it.
+        if (next.cells().length !== size * size) next.resize(size, size);
+        if (engine) next.setCells(engine.cells());
+        next.setRule(checked("rules"));
+        engine = next;
+    }
+    $("status").textContent = `Running in ${describeEngine()}${problem}`;
+    problem = "";
 }
 
 // The drop lands on the border of the box below.
@@ -230,11 +254,13 @@ function onGoOptionChange() {
     switchEngine();
 }
 
-// Clicking the engine that is already on moves the toggle to the next one.
+// Clicking the engine that is already on moves the toggle to the next one. If it
+// is Go with an option, it first goes back to plain Go.
 function onToggleClick(event) {
     const input = event.target.control;
     if (!input?.checked) return;
     event.preventDefault();
+    if (input.id === "go" && goOptions().length > 0) return onEngineChange();
     const inputs = [...document.querySelectorAll('input[name="engine"]:enabled')];
     inputs[(inputs.indexOf(input) + 1) % inputs.length].click();
 }
