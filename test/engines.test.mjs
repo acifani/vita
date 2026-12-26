@@ -16,6 +16,21 @@ const bothEngines = () => Promise.all([loadGo(HEIGHT, WIDTH), loadBlood(HEIGHT, 
 
 const alive = (engine) => engine.cells().reduce((sum, cell) => sum + cell, 0);
 
+// The next generation of the Seeds rule, one cell at a time.
+function seeds(cells, height, width) {
+    return cells.map((cell, i) => {
+        const column = i % width;
+        const row = (i - column) / width;
+        let neighbors = -cell;
+        for (let r = Math.max(0, row - 1); r <= Math.min(height - 1, row + 1); r++) {
+            for (let c = Math.max(0, column - 1); c <= Math.min(width - 1, column + 1); c++) {
+                neighbors += cells[r * width + c];
+            }
+        }
+        return cell === 0 && neighbors === 2 ? 1 : 0;
+    });
+}
+
 for (const rule of ["conway", "seeds", "daynight"]) {
     test(`100 generations of ${rule} are the same`, async () => {
         const [go, blood] = await bothEngines();
@@ -29,6 +44,28 @@ for (const rule of ["conway", "seeds", "daynight"]) {
         }
     });
 }
+
+test("a new size starts empty and keeps the rule", async () => {
+    const [go, blood] = await bothEngines();
+    for (const engine of [go, blood]) engine.setRule("seeds");
+
+    for (const [height, width] of [[176, 176], [10, 13], [88, 88]]) {
+        for (const engine of [go, blood]) {
+            engine.randomize(50);
+            engine.resize(height, width);
+            assert.equal(engine.cells().length, height * width);
+            assert.equal(alive(engine), 0);
+        }
+
+        go.randomize(50);
+        blood.setCells(go.cells());
+        const expected = seeds(go.cells().slice(), height, width);
+        for (const engine of [go, blood]) {
+            engine.tick();
+            assert.deepEqual(engine.cells(), expected, `${height} x ${width}`);
+        }
+    }
+});
 
 test("clicks do the same, also at the edges", async () => {
     const [go, blood] = await bothEngines();
