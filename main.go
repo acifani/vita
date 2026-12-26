@@ -3,6 +3,8 @@
 // Command vita is the Go build of the game that the website runs. The page
 // calls the exported functions below and draws the cells itself, so nothing
 // here touches the DOM.
+//
+// The universe*.go files pick the implementation of the game with a build tag.
 package main
 
 import (
@@ -12,7 +14,7 @@ import (
 )
 
 var (
-	universe *game.Universe
+	universe *Universe
 	cells    []uint8 // where the page reads and writes the universe
 	rule     = game.Conway
 )
@@ -24,7 +26,7 @@ func main() {}
 //
 //go:wasmexport create
 func create(height, width uint32) unsafe.Pointer {
-	universe = game.NewUniverse(height, width)
+	universe = newUniverse(height, width)
 	cells = make([]uint8, universe.Size())
 	return unsafe.Pointer(unsafe.SliceData(cells))
 }

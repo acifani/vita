@@ -1,5 +1,5 @@
 import { drip } from "./drip.js";
-import { loadBlood, loadGo } from "./engines.js";
+import { loaders } from "./engines.js";
 
 // Pixels from one square to the next, for each position of the grid size slider:
 // the smaller the squares, the bigger the grid. They all divide 704, so on a
@@ -20,7 +20,6 @@ const ctx = canvas.getContext("2d");
 let step; // One of STEPS
 let size; // Rows in the grid, and columns too
 
-const loaders = { go: loadGo, blood: loadBlood };
 const engines = {}; // Promises, so that each engine loads once, when first needed
 let engine;
 
@@ -169,22 +168,38 @@ function randomize() {
     draw();
 }
 
+const GO_OPTIONS = ["simd", "unsafe"];
+const goOptions = () => GO_OPTIONS.filter((id) => $(id).checked);
+
+// One of the names in `loaders`
+const chosenEngine = () =>
+    checked("engine") === "blood" ? "blood" : ["go", ...goOptions()].join("-");
+
+// "Go (fast)" has all the options on, so with "Go" there is at most one.
+function describeEngine() {
+    const id = (checked("engine") === "go" && goOptions()[0]) || checked("engine");
+    return document.querySelector(`label[for="${id}"]`).textContent;
+}
+
 async function switchEngine() {
-    const name = checked("engine");
+    const name = chosenEngine();
+    for (const id of GO_OPTIONS) $(id).disabled = name === "blood";
     $("engine").ariaBusy = true;
     let next;
     try {
         next = await loadEngine(name);
     } catch (error) {
         console.error(`Could not load the ${name} engine`, error);
-        $(name).disabled = true;
-        const other = name === "go" ? "blood" : "go";
-        if ($(other).disabled) return;
+        // Without its options, Go may still work: old browsers have no SIMD.
+        if (name === "go" || name === "blood") $(name).disabled = true;
+        const other = ["go", "blood"].find((id) => !$(id).disabled);
+        if (!other) return;
         $(other).checked = true;
+        for (const id of GO_OPTIONS) $(id).checked = false;
         return switchEngine();
     }
     // Another choice may have been made while this one was loading.
-    if (name !== checked("engine")) return switchEngine();
+    if (name !== chosenEngine()) return switchEngine();
     $("engine").ariaBusy = false;
     if (next === engine) return;
 
@@ -193,28 +208,35 @@ async function switchEngine() {
     if (engine) next.setCells(engine.cells());
     next.setRule(checked("rules"));
     engine = next;
-    $("status").textContent = `Running in ${document.querySelector(`label[for="${name}"]`).textContent}`;
+    $("status").textContent = `Running in ${describeEngine()}`;
 }
 
-// The drop lands on the border of the box below, which runs through the middle
-// of its legend.
+// The drop lands on the border of the box below.
 function dripOnBox() {
-    const legend = $("floor").getBoundingClientRect();
     const edge = $("drip").ownerSVGElement.getBoundingClientRect().top;
-    drip($("drip"), legend.top + legend.height / 2 - edge);
+    drip($("drip"), $("floor").getBoundingClientRect().top - edge);
 }
 
+// "Go" and "Go (fast)" are shortcuts: they turn all the options off or on.
 function onEngineChange() {
-    if (checked("engine") === "blood") dripOnBox();
+    const name = checked("engine");
+    if (name === "blood") dripOnBox();
+    else for (const id of GO_OPTIONS) $(id).checked = name === "go-fast";
     switchEngine();
 }
 
-// Clicking the side that is already on flips the toggle too, like a real switch.
+function onGoOptionChange() {
+    $(goOptions().length === GO_OPTIONS.length ? "go-fast" : "go").checked = true;
+    switchEngine();
+}
+
+// Clicking the engine that is already on moves the toggle to the next one.
 function onToggleClick(event) {
     const input = event.target.control;
     if (!input?.checked) return;
     event.preventDefault();
-    $(input.id === "go" ? "blood" : "go").click();
+    const inputs = [...document.querySelectorAll('input[name="engine"]:enabled')];
+    inputs[(inputs.indexOf(input) + 1) % inputs.length].click();
 }
 
 function onCanvasClick(event) {
@@ -257,6 +279,7 @@ async function start() {
     for (const input of document.querySelectorAll('input[name="rules"]')) {
         input.addEventListener("change", () => engine.setRule(checked("rules")));
     }
+    for (const id of GO_OPTIONS) $(id).addEventListener("change", onGoOptionChange);
     $("engine").addEventListener("click", onToggleClick);
     canvas.addEventListener("click", onCanvasClick);
     $("play-pause").addEventListener("click", () => (animation === null ? play() : pause()));
