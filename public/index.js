@@ -41,25 +41,62 @@ function draw() {
     }
 }
 
-let animation = null;
-let skippedFrames = 0;
-let ticks = 0;
-let lastCount = 0;
+// Generations per second for each position of the speed slider. MAX is more than
+// any computer can do, so the time limit below decides.
+const MAX = 1e9;
+const SPEEDS = [5, 15, 30, 60, 250, 1000, 10_000, MAX];
 
-function frame() {
+// How long the engine can run before each frame, in milliseconds. At 60 frames
+// per second this leaves about 4 for drawing and for the rest of the page.
+const TIME_LIMIT = 12;
+
+// How many generations to run between looks at the clock. It is odd so that
+// blinkers, which repeat every two generations, don't look frozen at full speed.
+const BATCH = 15;
+
+let animation = null;
+let speed;
+let due; // Generations to run, with the fraction left over from the last frame
+let lastFrame;
+let ticks; // Since lastCount
+let lastCount;
+
+function setSpeed() {
+    speed = SPEEDS[$("speed").value];
+    const text = speed === MAX ? "Max" : `${speed.toLocaleString("en")} per second`;
+    $("speed-text").textContent = text;
+    $("speed").ariaValueText = text;
+}
+
+// Runs up to `count` generations, and returns how many fit in the time limit.
+function run(count) {
+    const end = performance.now() + TIME_LIMIT;
+    for (let done = 0; done < count; done++) {
+        if (done % BATCH === 0 && performance.now() >= end) return done;
+        engine.tick();
+    }
+    return count;
+}
+
+// The screen shows only the last generation of each frame, so the game can go
+// faster than the screen.
+function frame(now) {
     animation = requestAnimationFrame(frame);
 
-    skippedFrames++;
-    if (skippedFrames <= 5 - $("rendering-speed").value) return;
-    skippedFrames = 0;
+    // Frames stop while the tab is hidden. Don't catch up on all that time.
+    due += (speed * Math.min(now - lastFrame, 100)) / 1000;
+    lastFrame = now;
 
-    engine.tick();
-    draw();
+    const count = Math.floor(due);
+    const done = run(count);
+    // Forget what did not fit, or it would pile up.
+    due = done < count ? 0 : due - count;
+    if (done > 0) draw();
 
-    ticks++;
-    if (ticks === 20) {
-        const now = performance.now();
-        $("gps").textContent = Math.floor(ticks / ((now - lastCount) / 1000));
+    ticks += done;
+    if (now - lastCount >= 1000) {
+        const perSecond = Math.round(ticks / ((now - lastCount) / 1000));
+        $("gps").textContent = perSecond.toLocaleString("en");
         lastCount = now;
         ticks = 0;
     }
@@ -67,9 +104,14 @@ function frame() {
 
 function play() {
     $("play-pause").textContent = "Pause";
-    lastCount = performance.now();
-    ticks = 0;
-    animation = requestAnimationFrame(frame);
+    animation = requestAnimationFrame((now) => {
+        // Half a generation of slack: when the speed matches the screen, frames
+        // that come slightly early or late still get one generation each.
+        due = 0.5;
+        lastFrame = lastCount = now;
+        ticks = 0;
+        frame(now);
+    });
 }
 
 function pause() {
@@ -161,6 +203,7 @@ async function start() {
         return;
     }
     randomize();
+    setSpeed();
 
     for (const input of document.querySelectorAll('input[name="engine"]')) {
         input.addEventListener("change", onEngineChange);
@@ -174,6 +217,7 @@ async function start() {
     $("reset").addEventListener("click", reset);
     $("randomize").addEventListener("click", randomize);
     $("live-population").addEventListener("change", randomize);
+    $("speed").addEventListener("input", setSpeed);
 
     play();
 }

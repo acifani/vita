@@ -327,15 +327,18 @@
         </div>
 
         <div class="slider">
-            <label for="rendering-speed">Rendering speed</label>
-            <input type="range" id="rendering-speed" name="rendering-speed" list="rendering-marks" min="1" max="5"
-                value="5" />
-            <datalist id="rendering-marks">
+            <label for="speed">Speed</label>
+            <input type="range" id="speed" name="speed" list="speed-marks" min="0" max="7" value="3" />
+            <span id="speed-text"></span>
+            <datalist id="speed-marks">
+                <option value="0"></option>
                 <option value="1"></option>
                 <option value="2"></option>
                 <option value="3"></option>
                 <option value="4"></option>
                 <option value="5"></option>
+                <option value="6"></option>
+                <option value="7"></option>
             </datalist>
         </div>
 
