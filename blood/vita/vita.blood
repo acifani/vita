@@ -43,51 +43,111 @@ pub fn tick(cells: [u8], mut next: [u8], height: u64, width: u64, rule: Rule) {
 
     for row in 0..height {
         let start = row * width
-        sum_columns(cells, outside, mut columns, row, height, width)
-
-        let col: u64 = 0
-        while col + 16 <= width {
-            let here = std.simd.u8x16.load(cells, start + col)
-            let around = std.simd.u8x16.load(columns, col)
-                + std.simd.u8x16.load(columns, col + 1)
-                + std.simd.u8x16.load(columns, col + 2)
-                - here
-            let alive = std.simd.u8x16.select(
-                here == std.simd.u8x16.splat(ALIVE),
-                std.simd.u8x16.swizzle(kept, around),
-                std.simd.u8x16.swizzle(born, around),
-            )
-            std.simd.u8x16.store(alive, mut next, start + col)
-            col += 16
-        }
-        while col < width {
-            let here = cells[start + col]
-            let around = columns[col] + columns[col + 1] + columns[col + 2] - here
-            next[start + col] = rule.next(here, around)
-            col += 1
-        }
+        sum_columns(cells, outside, mut columns[1..width + 1], row, height, width)
+        let here = cells[start..start + width]
+        step_row(here, columns, mut next[start..start + width], born, kept, rule)
     }
 }
 
-/// Fills `columns[1..=width]` for `row`. `outside` is a row of dead cells, for the rows past the edge.
-priv fn sum_columns(cells: [u8], outside: [u8], mut columns: [u8], row: u64, height: u64, width: u64) {
+// The row loops below first cut every row to the same length, so that the compiler can tell that
+// no index is out of bounds and leave out the checks. If the width is not a multiple of 16, the
+// last 16 cells overlap the ones before them: working some out twice is faster than one by one.
+
+/// Writes the next generation of one row. `columns` has a zero at each end.
+priv fn step_row(
+    cells: [u8],
+    columns: [u8],
+    mut next: [u8],
+    born: simd<u8, 16>,
+    kept: simd<u8, 16>,
+    rule: Rule,
+) {
+    let n = next.len()
+    let row = cells[0..n]
+    let left = columns[0..n]
+    let middle = columns[1..n + 1]
+    let right = columns[2..n + 2]
+
+    if n < 16 {
+        for col in 0..n {
+            let around = left[col] + middle[col] + right[col] - row[col]
+            next[col] = rule.next(row[col], around)
+        }
+        return
+    }
+    let col: u64 = 0
+    while col <= n - 16 {
+        step_cells(row, left, middle, right, mut next, col, born, kept)
+        col += 16
+    }
+    if col < n { step_cells(row, left, middle, right, mut next, n - 16, born, kept) }
+}
+
+/// Writes the next generation of the 16 cells at `col`.
+@inline(always)
+priv fn step_cells(
+    row: [u8],
+    left: [u8],
+    middle: [u8],
+    right: [u8],
+    mut next: [u8],
+    col: u64,
+    born: simd<u8, 16>,
+    kept: simd<u8, 16>,
+) {
+    let here = std.simd.u8x16.load(row, col)
+    // These counts are at most 9, so nothing can overflow, and wrapping leaves out the check.
+    let block = std.simd.u8x16.wrapping_add(
+        std.simd.u8x16.wrapping_add(
+            std.simd.u8x16.load(left, col),
+            std.simd.u8x16.load(middle, col),
+        ),
+        std.simd.u8x16.load(right, col),
+    )
+    let around = std.simd.u8x16.wrapping_sub(block, here)
+    let alive = std.simd.u8x16.select(
+        here == std.simd.u8x16.splat(ALIVE),
+        std.simd.u8x16.swizzle(kept, around),
+        std.simd.u8x16.swizzle(born, around),
+    )
+    std.simd.u8x16.store(alive, mut next, col)
+}
+
+/// Fills `sums`, one per column, for `row`. `outside` is a row of dead cells, for the rows past
+/// the edge.
+priv fn sum_columns(cells: [u8], outside: [u8], mut sums: [u8], row: u64, height: u64, width: u64) {
     let start = row * width
     let above = if row > 0 { cells[start - width..start] } else { outside }
     let here = cells[start..start + width]
     let below = if row + 1 < height { cells[start + width..start + 2 * width] } else { outside }
+    add_rows(mut sums, above, here, below)
+}
 
+priv fn add_rows(mut sums: [u8], above: [u8], here: [u8], below: [u8]) {
+    let n = sums.len()
+    let a = above[0..n]
+    let b = here[0..n]
+    let c = below[0..n]
+
+    if n < 16 {
+        for col in 0..n { sums[col] = a[col] + b[col] + c[col] }
+        return
+    }
     let col: u64 = 0
-    while col + 16 <= width {
-        let sum = std.simd.u8x16.load(above, col)
-            + std.simd.u8x16.load(here, col)
-            + std.simd.u8x16.load(below, col)
-        std.simd.u8x16.store(sum, mut columns, col + 1)
+    while col <= n - 16 {
+        add_cells(mut sums, a, b, c, col)
         col += 16
     }
-    while col < width {
-        columns[col + 1] = above[col] + here[col] + below[col]
-        col += 1
-    }
+    if col < n { add_cells(mut sums, a, b, c, n - 16) }
+}
+
+@inline(always)
+priv fn add_cells(mut sums: [u8], a: [u8], b: [u8], c: [u8], col: u64) {
+    let sum = std.simd.u8x16.wrapping_add(
+        std.simd.u8x16.wrapping_add(std.simd.u8x16.load(a, col), std.simd.u8x16.load(b, col)),
+        std.simd.u8x16.load(c, col),
+    )
+    std.simd.u8x16.store(sum, mut sums, col)
 }
 
 /// Brings a dead cell to life, or the other way round.
