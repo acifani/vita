@@ -23,18 +23,34 @@
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
             color: var(--text-color);
             background-color: var(--bg-color);
-            display: flex;
-        }
-
-        @media (max-width: 768px) {
-            body {
-                flex-direction: column;
-            }
-        }
-
-        main,
-        aside {
+            display: grid;
+            grid-template: "header game" auto "options game" 1fr / minmax(0, 30rem) 705px;
+            column-gap: 2rem;
             padding: 1rem;
+        }
+
+        header {
+            grid-area: header;
+        }
+
+        /* Its width must not depend on the canvas, which is made to fit in it. */
+        main {
+            grid-area: game;
+        }
+
+        aside {
+            grid-area: options;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        /* The game comes before the options, to stay in sight while they change. */
+        @media (max-width: 1024px) {
+            body {
+                grid-template: "header" auto "game" auto "options" auto / minmax(0, 705px);
+            }
         }
 
         h1 {
@@ -67,9 +83,9 @@
 
         fieldset {
             border: 1px solid var(--border-color);
-            display: inline-block;
             border-radius: 0.25rem;
-            margin: 1rem 0;
+            margin: 0 0 1rem;
+            padding: 0.5rem 0.75rem 0.75rem;
         }
 
         label,
@@ -131,21 +147,100 @@
             font-size: 1.2rem;
         }
 
+        /* The name and the value, with the slider below them. */
         .slider {
-            display: flex;
-            align-items: flex-end;
-            gap: 0.5rem;
+            display: grid;
+            grid-template-columns: 1fr auto;
+            row-gap: 0.25rem;
         }
 
-        input[type="range"] {
+        .slider + .slider {
+            margin-top: 1rem;
+        }
+
+        .slider input,
+        .slider p {
+            grid-column: 1 / -1;
             margin: 0;
         }
 
+        .max {
+            --beam: #00738f, #7a3ff2, #0092b5, #00738f;
+        }
+
+        body:has(#blood:checked) .max {
+            --beam: #96001a, #d9480f, #cf1030, #96001a;
+        }
+
+        .max #speed-text,
+        .max #gps {
+            color: transparent;
+            background: linear-gradient(100deg, var(--beam)) 0 0 / 300% 100%;
+            background-clip: text;
+            font-weight: 800;
+            animation: beam 2s infinite linear;
+        }
+
+        .max #speed-text {
+            font-style: italic;
+            letter-spacing: 0.08em;
+            padding-right: 0.1em;
+            text-transform: uppercase;
+        }
+
+        .max #speed-text::before {
+            content: "\203A\203A\203A\00A0" / "";
+        }
+
+        @keyframes beam {
+            from {
+                background-position: 150% 0;
+            }
+        }
+
+        .choices {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+        .choices input {
+            position: absolute;
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .choices label {
+            padding: 0.4rem 0.75rem;
+            border-radius: 0.25rem;
+            background-color: var(--default-btn-bg-color);
+            cursor: pointer;
+        }
+
+        .choices label:hover {
+            background-color: var(--default-btn-hover-bg-color);
+        }
+
+        .choices input:checked + label {
+            color: var(--primary-color-d);
+            background-color: rgba(24, 144, 255, 0.1);
+            box-shadow: inset 0 0 0 2px var(--primary-color);
+        }
+
+        .choices input:focus-visible + label {
+            outline: 3px solid var(--primary-color);
+            outline-offset: 2px;
+        }
+
+        .hint {
+            font-size: 0.875rem;
+            margin: 0.5rem 0 0;
+        }
+
         .engine {
-            display: block;
             border: 0;
             padding: 0;
-            margin: 1.5rem 0;
+            margin: 1.5rem 0 2.5rem; /* Room for the drop to fall */
         }
 
         .engine legend {
@@ -262,21 +357,22 @@
 
             .toggle,
             .toggle::before,
-            .toggle label {
+            .toggle label,
+            .max span {
                 transition: none !important;
                 animation: none !important;
             }
         }
     </style>
-    <link rel="modulepreload" href="./engines.js?v=14497e9d">
-    <link rel="modulepreload" href="./drip.js?v=14497e9d">
-    <link rel="preload" href="./vita.wasm?v=14497e9d" as="fetch" crossorigin>
-    <script src="./wasm_exec.js?v=14497e9d"></script>
-    <script type="module" src="./index.js?v=14497e9d"></script>
+    <link rel="modulepreload" href="./engines.js?v=04f16366">
+    <link rel="modulepreload" href="./drip.js?v=04f16366">
+    <link rel="preload" href="./vita.wasm?v=04f16366" as="fetch" crossorigin>
+    <script src="./wasm_exec.js?v=04f16366"></script>
+    <script type="module" src="./index.js?v=04f16366"></script>
 </head>
 
 <body>
-    <main>
+    <header>
         <h1>Vita</h1>
         <p>
             Vita is an implementation of
@@ -287,7 +383,15 @@
         </p>
 
         <p><a href="https://github.com/acifani/vita">Source code</a></p>
+    </header>
 
+    <main id="board">
+        <noscript>This page is powered by WebAssembly, you need JavaScript to run the game.</noscript>
+        <canvas id="canvas"></canvas>
+        <p id="status" role="status"></p>
+    </main>
+
+    <aside aria-label="Options">
         <div class="controls">
             <button id="play-pause" class="primary">Pause</button>
             <button id="reset">Reset</button>
@@ -308,60 +412,84 @@
         </fieldset>
 
         <fieldset>
-            <legend id="floor">On click</legend>
-            <input type="radio" id="toggle" name="action" checked="true" />
-            <label for="toggle">Toggle single cell</label>
+            <legend id="floor">Game</legend>
+            <div class="slider" id="speed-control">
+                <label for="speed">Speed</label>
+                <span id="speed-text"></span>
+                <input type="range" id="speed" name="speed" list="speed-marks" min="0" max="7" value="3" />
+                <datalist id="speed-marks">
+                    <option value="0"></option>
+                    <option value="1"></option>
+                    <option value="2"></option>
+                    <option value="3"></option>
+                    <option value="4"></option>
+                    <option value="5"></option>
+                    <option value="6"></option>
+                    <option value="7"></option>
+                </datalist>
+                <p>Generations per second: <span id="gps"></span></p>
+            </div>
 
-            <input type="radio" id="glider" name="action" />
-            <label for="glider">Insert a <a href="https://www.conwaylife.com/wiki/Glider" target="_blank"
-                    rel="noopener noreferrer">Glider</a></label>
+            <div class="slider">
+                <label for="grid-size">Grid size</label>
+                <span id="grid-size-text"></span>
+                <input type="range" id="grid-size" name="grid-size" list="grid-size-marks" min="0" max="5" value="3" />
+                <datalist id="grid-size-marks">
+                    <option value="0"></option>
+                    <option value="1"></option>
+                    <option value="2"></option>
+                    <option value="3"></option>
+                    <option value="4"></option>
+                    <option value="5"></option>
+                </datalist>
+            </div>
 
-            <input type="radio" id="pulsar" name="action" />
-            <label for="pulsar">Insert a <a href="https://www.conwaylife.com/wiki/Pulsar" target="_blank"
-                    rel="noopener noreferrer">Pulsar</a></label>
+            <div class="slider">
+                <label for="live-population">Live cells</label>
+                <input type="range" id="live-population" name="live-population" min="0" max="100" step="5" value="50" />
+            </div>
         </fieldset>
 
-        <div class="slider">
-            <label for="live-population">Live cells amount</label>
-            <input type="range" id="live-population" name="live-population" min="0" max="100" step="5" value="50" />
-        </div>
+        <fieldset>
+            <legend>On click</legend>
+            <div class="choices">
+                <input type="radio" id="toggle" name="action" checked="true" />
+                <label for="toggle">Toggle a cell</label>
 
-        <div class="slider">
-            <label for="rendering-speed">Rendering speed</label>
-            <input type="range" id="rendering-speed" name="rendering-speed" list="rendering-marks" min="1" max="5"
-                value="5" />
-            <datalist id="rendering-marks">
-                <option value="1"></option>
-                <option value="2"></option>
-                <option value="3"></option>
-                <option value="4"></option>
-                <option value="5"></option>
-            </datalist>
-        </div>
+                <input type="radio" id="glider" name="action" />
+                <label for="glider">Add a glider</label>
 
-        <p>Generations per second: <span id="gps"></span></p>
+                <input type="radio" id="pulsar" name="action" />
+                <label for="pulsar">Add a pulsar</label>
+            </div>
+            <p class="hint">
+                <a href="https://www.conwaylife.com/wiki/Glider" target="_blank" rel="noopener noreferrer">Glider</a>:
+                smallest moving pattern.
+                <a href="https://www.conwaylife.com/wiki/Pulsar" target="_blank" rel="noopener noreferrer">Pulsar</a>:
+                repeating pattern, period 3.
+            </p>
+        </fieldset>
 
-        <details>
-            <summary>Advanced</summary>
-            <fieldset>
-                <legend>Game rules</legend>
+        <fieldset>
+            <legend>Rules</legend>
+            <div class="choices">
                 <input type="radio" id="conway" name="rules" checked="true" />
-                <label for="conway">Conway (standard)</label>
+                <label for="conway">Conway</label>
 
                 <input type="radio" id="seeds" name="rules" />
-                <label for="seeds"><a href="https://conwaylife.com/wiki/OCA:Seeds" target="_blank"
-                        rel="noopener noreferrer">Seeds</a></label>
+                <label for="seeds">Seeds</label>
 
                 <input type="radio" id="daynight" name="rules" />
-                <label for="daynight"><a href="https://conwaylife.com/wiki/OCA:Day_&_Night" target="_blank"
-                        rel="noopener noreferrer">Day & Night</a></label>
-            </fieldset>
-        </details>
-    </main>
-    <aside>
-        <noscript>This page is powered by WebAssembly, you need JavaScript to run the game.</noscript>
-        <canvas id="canvas"></canvas>
-        <p id="status" role="status"></p>
+                <label for="daynight">Day &amp; Night</label>
+            </div>
+            <p class="hint">
+                Conway: standard.
+                <a href="https://conwaylife.com/wiki/OCA:Seeds" target="_blank" rel="noopener noreferrer">Seeds</a>:
+                cells live one generation.
+                <a href="https://conwaylife.com/wiki/OCA:Day_&amp;_Night" target="_blank"
+                    rel="noopener noreferrer">Day &amp; Night</a>: live and dead are symmetric.
+            </p>
+        </fieldset>
     </aside>
 </body>
 

@@ -3,6 +3,8 @@
 //
 // `cells()` returns one byte per cell, row by row, where 1 is alive. Read it
 // again after every other call: the engines move their memory around.
+//
+// `resize()` starts over with an empty grid, and keeps the rule.
 
 const RULES = { conway: 0, seeds: 1, daynight: 2 };
 const FIGURES = { glider: 0, pulsar: 1 };
@@ -13,21 +15,28 @@ const load = (file, imports) =>
 
 export async function loadGo(height, width) {
     const go = new Go(); // From wasm_exec.js
-    const { instance } = await load("./vita.wasm?v=14497e9d", go.importObject);
+    const { instance } = await load("./vita.wasm?v=04f16366", go.importObject);
     go.run(instance);
     return goEngine(instance.exports, height, width);
 }
 
 export async function loadBlood(height, width) {
-    const { instance } = await load("./vita-blood.wasm?v=14497e9d", {});
+    const { instance } = await load("./vita-blood.wasm?v=04f16366", {});
     return bloodEngine(instance.exports, height, width);
 }
 
 function goEngine(go, height, width) {
-    const address = go.create(height, width);
-    const buffer = () => new Uint8Array(go.memory.buffer, address, height * width);
+    let address;
+    let size;
+    const buffer = () => new Uint8Array(go.memory.buffer, address, size);
+    const resize = (height, width) => {
+        address = go.create(height, width);
+        size = height * width;
+    };
+    resize(height, width);
 
     return {
+        resize,
         cells() {
             go.save();
             return buffer();
@@ -46,19 +55,32 @@ function goEngine(go, height, width) {
 
 function bloodEngine(blood, height, width) {
     blood.__wasm_call_ctors?.();
-    const size = height * width;
+    let size;
+    let current;
+    let next;
+    let rule = RULES.conway;
+    const cells = () => new Uint8Array(blood.memory.buffer, current, size);
     const allocate = () => {
         const address = blood.blood_alloc(size, 16) >>> 0;
         if (address === 0) throw new Error("Blood ran out of memory");
         return address;
     };
-    let current = allocate();
-    let next = allocate();
-    let rule = RULES.conway;
-    const cells = () => new Uint8Array(blood.memory.buffer, current, size);
-    cells().fill(0);
+    const resize = (newHeight, newWidth) => {
+        if (current) {
+            blood.blood_free(current, size);
+            blood.blood_free(next, size);
+        }
+        height = newHeight;
+        width = newWidth;
+        size = height * width;
+        current = allocate();
+        next = allocate();
+        cells().fill(0);
+    };
+    resize(height, width);
 
     return {
+        resize,
         cells,
         setCells: (from) => cells().set(from),
         setRule(name) {
