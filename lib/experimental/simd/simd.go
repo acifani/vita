@@ -8,19 +8,14 @@
 package simd
 
 import (
-	"crypto/rand"
-	"errors"
-
+	"github.com/acifani/vita/lib/experimental/internal/grid"
 	"github.com/acifani/vita/lib/game"
 )
 
-var errInvalidLength = errors.New("invalid length")
-
 // Universe has the methods of game.Universe that the website needs.
 type Universe struct {
-	height, width uint32
-	cells         []uint8
-	newCells      []uint8
+	grid.Grid
+	newCells []uint8
 
 	// These are used by TickLifeLike, and kept from one tick to the next so that
 	// a tick allocates nothing: some builds never free memory.
@@ -31,9 +26,7 @@ type Universe struct {
 
 func NewUniverse(height, width uint32) *Universe {
 	return &Universe{
-		height:   height,
-		width:    width,
-		cells:    make([]uint8, height*width),
+		Grid:     grid.New(height, width),
 		newCells: make([]uint8, height*width),
 		columns:  make([]uint8, width+2),
 		states:   make([]uint8, width),
@@ -41,71 +34,21 @@ func NewUniverse(height, width uint32) *Universe {
 	}
 }
 
-func (u *Universe) Size() int {
-	return len(u.cells)
-}
-
-func (u *Universe) Read(p []byte) (n int, err error) {
-	if len(p) != len(u.cells) {
-		return 0, errInvalidLength
-	}
-	return copy(p, u.cells), nil
-}
-
-func (u *Universe) Write(p []byte) (n int, err error) {
-	if len(p) != len(u.cells) {
-		return 0, errInvalidLength
-	}
-	return copy(u.cells, p), nil
-}
-
-func (u *Universe) ToggleCellAt(row, column uint32) {
-	u.cells[row*u.width+column] ^= game.Alive
-}
-
-// SetRectangle leaves out values that fall outside the universe, and the start
-// can be outside too, like in package game.
-func (u *Universe) SetRectangle(startingRow, startingColumn uint32, values [][]uint8) {
-	for i, line := range values {
-		for j, value := range line {
-			row, column := startingRow+uint32(i), startingColumn+uint32(j)
-			if row < u.height && column < u.width {
-				u.cells[row*u.width+column] = value
-			}
-		}
-	}
-}
-
-// Randomize makes roughly livePopulation percent of the cells alive.
-func (u *Universe) Randomize(livePopulation int) {
-	rand.Read(u.cells)
-	for i, number := range u.cells {
-		number >>= 1
-		if number > 100 {
-			number >>= 1
-		}
-		u.cells[i] = game.Dead
-		if int(number) < livePopulation {
-			u.cells[i] = game.Alive
-		}
-	}
-}
-
 // TickLifeLike moves on to the next generation. Every cell must be either Dead
 // or Alive. Cells past the edge count as dead.
 func (u *Universe) TickLifeLike(rule game.LifeLike) {
-	width := int(u.width)
+	width := int(u.Columns)
 	alive, count := aliveStates(rule)
 
-	for start := 0; start < len(u.cells); start += width {
-		row := u.cells[start : start+width]
+	for start := 0; start < len(u.Cells); start += width {
+		row := u.Cells[start : start+width]
 		next := u.newCells[start : start+width]
 		above, below := u.outside, u.outside
 		if start > 0 {
-			above = u.cells[start-width : start]
+			above = u.Cells[start-width : start]
 		}
-		if start+width < len(u.cells) {
-			below = u.cells[start+width : start+2*width]
+		if start+width < len(u.Cells) {
+			below = u.Cells[start+width : start+2*width]
 		}
 
 		addRows(u.columns[1:width+1], above, row, below)
@@ -116,7 +59,14 @@ func (u *Universe) TickLifeLike(rule game.LifeLike) {
 		}
 	}
 
-	u.cells, u.newCells = u.newCells, u.cells
+	u.Cells, u.newCells = u.newCells, u.Cells
+}
+
+// Advance gives the same result as calling TickLifeLike count times.
+func (u *Universe) Advance(count uint32, rule game.LifeLike) {
+	for range count {
+		u.TickLifeLike(rule)
+	}
 }
 
 // aliveStates lists the cells that the rule leaves alive. A state is a number

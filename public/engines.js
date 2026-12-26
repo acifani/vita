@@ -1,9 +1,12 @@
-// The game exists in Go and in Blood, and the Makefile builds the Go one in
+// The game exists in Go and in Blood, and the Makefile builds each of them in
 // several ways. All the engines below have the same methods, so the page can swap
 // one for another in the middle of a game.
 //
 // `cells()` returns one byte per cell, row by row, where 1 is alive. Read it
 // again after every other call: the engines move their memory around.
+//
+// `advance(count)` moves on that many generations, and `tick()` is short for
+// `advance(1)`.
 //
 // `resize()` starts over with an empty grid, and keeps the rule.
 
@@ -20,7 +23,10 @@ export const loaders = {
     "go-simd": goLoader("./vita-simd.wasm"),
     "go-unsafe": goLoader("./vita-unsafe.wasm"),
     "go-simd-unsafe": goLoader("./vita-simd-unsafe.wasm"),
-    blood: loadBlood,
+    "go-hashlife": goLoader("./vita-hashlife.wasm"),
+    "go-hashlife-unsafe": goLoader("./vita-hashlife-unsafe.wasm"),
+    blood: bloodLoader("./vita-blood.wasm"),
+    "blood-hashlife": bloodLoader("./vita-blood-hashlife.wasm"),
 };
 
 function goLoader(file) {
@@ -32,9 +38,11 @@ function goLoader(file) {
     };
 }
 
-async function loadBlood(height, width) {
-    const { instance } = await load("./vita-blood.wasm", {});
-    return bloodEngine(instance.exports, height, width);
+function bloodLoader(file) {
+    return async (height, width) => {
+        const { instance } = await load(file, {});
+        return bloodEngine(instance.exports, height, width);
+    };
 }
 
 function goEngine(go, height, width) {
@@ -58,6 +66,7 @@ function goEngine(go, height, width) {
             go.load();
         },
         setRule: (rule) => go.setRule(RULES[rule]),
+        advance: (count) => go.advance(count),
         tick: () => go.tick(),
         toggle: (row, column) => go.toggle(row, column),
         place: (figure, row, column) => go.place(FIGURES[figure], row, column),
@@ -68,50 +77,65 @@ function goEngine(go, height, width) {
 function bloodEngine(blood, height, width) {
     blood.__wasm_call_ctors?.();
     let size;
-    let current;
-    let next;
+    let cells;
+    let memory; // The engine's own, and the number of items in it
+    let memoryLength;
     let rule = RULES.conway;
-    const cells = () => new Uint8Array(blood.memory.buffer, current, size);
-    const allocate = () => {
-        const address = blood.blood_alloc(size, 16) >>> 0;
+    const allocate = (bytes) => {
+        const address = blood.blood_alloc(bytes, 16) >>> 0;
         if (address === 0) throw new Error("Blood ran out of memory");
+        new Uint8Array(blood.memory.buffer, address, bytes).fill(0);
         return address;
     };
     const resize = (newHeight, newWidth) => {
-        if (current) {
-            blood.blood_free(current, size);
-            blood.blood_free(next, size);
+        if (cells) {
+            blood.blood_free(cells, size);
+            blood.blood_free(memory, 4 * memoryLength);
         }
         height = newHeight;
         width = newWidth;
         size = height * width;
-        current = allocate();
-        next = allocate();
-        cells().fill(0);
+        cells = allocate(size);
+        memoryLength = blood.vita_memory_len(height, width) >>> 0;
+        memory = allocate(4 * memoryLength);
+    };
+    // Hashlife keeps the grid in its own memory, and has to bring the cells up to
+    // date before anything reads or changes them.
+    const sync = () => blood.vita_sync?.(cells, size, memory, memoryLength, height, width);
+    const buffer = () => {
+        sync();
+        return new Uint8Array(blood.memory.buffer, cells, size);
     };
     resize(height, width);
 
     return {
         resize,
-        cells,
-        setCells: (from) => cells().set(from),
+        cells: buffer,
+        setCells: (from) => buffer().set(from),
         setRule(name) {
             rule = RULES[name];
         },
-        tick() {
-            blood.vita_tick(current, size, next, size, height, width, rule);
-            [current, next] = [next, current];
+        advance(count) {
+            blood.vita_advance(cells, size, memory, memoryLength, height, width, count, rule);
         },
-        toggle: (row, column) => blood.vita_toggle(current, size, width, row, column),
-        place: (figure, row, column) =>
-            blood.vita_place(current, size, height, width, row, column, FIGURES[figure]),
+        tick() {
+            this.advance(1);
+        },
+        toggle(row, column) {
+            sync();
+            blood.vita_toggle(cells, size, width, row, column);
+        },
+        place(figure, row, column) {
+            sync();
+            blood.vita_place(cells, size, height, width, row, column, FIGURES[figure]);
+        },
         randomize(livePopulation) {
             // Browsers refuse to fill more than 64 KiB at once.
-            const bytes = cells();
+            const bytes = buffer();
             for (let i = 0; i < size; i += 65536) {
                 crypto.getRandomValues(bytes.subarray(i, i + 65536));
             }
-            blood.vita_populate(current, size, livePopulation);
+            blood.vita_populate(cells, size, livePopulation);
         },
     };
 }

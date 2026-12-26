@@ -26,7 +26,7 @@ jobs:
       - name: setup blood
         uses: acifani/setup-blood@v1
         with:
-          blood-version-file: blood/workspace.blood
+          blood-version-file: workspace.blood
 
       - name: build
         run: make build

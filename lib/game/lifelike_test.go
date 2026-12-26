@@ -49,6 +49,27 @@ func TestTickLifeLike(t *testing.T) {
 	}
 }
 
+func TestAdvance(t *testing.T) {
+	expected := NewUniverse(24, 33)
+	expected.Randomize(50)
+	u := NewUniverse(24, 33)
+	u.Write(expected.cells)
+
+	for _, count := range []uint32{0, 1, 2, 15, 16} {
+		for range count {
+			expected.TickLifeLike(Conway)
+		}
+		u.Advance(count, Conway)
+
+		if !bytes.Equal(u.cells, expected.cells) {
+			t.Fatalf("different after advancing %d generations", count)
+		}
+		if u.Generation != expected.Generation {
+			t.Fatalf("expected generation %d, got %d", expected.Generation, u.Generation)
+		}
+	}
+}
+
 func BenchmarkTick(b *testing.B) {
 	u := NewUniverse(512, 512)
 	u.Randomize(50)

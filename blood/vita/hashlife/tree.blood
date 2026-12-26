@@ -1,0 +1,394 @@
+namespace vita.hashlife
+
+/// A node is a square of cells, and a number from 1 up. Equal squares always have the same one.
+/// `NONE` stands for a node that didn't fit in memory, and everything made out of it is `NONE` too.
+///
+/// A node of level n has 2^n x 2^n cells. The leaves hold the cells.
+priv const NONE: u32 = 0
+priv const LEAF_LEVEL: u32 = 3
+/// The smallest nodes with a result.
+priv const BASE_LEVEL: u32 = 4
+
+// The memory starts with a header: some numbers, and the wall of every level. After it come the
+// nodes, the hash tables of squares and of leaves, and the partial results.
+priv const HEADER: u64 = 48
+priv const WORDS_PER_NODE: u64 = 8
+/// The number of the next node, or 0 if the memory is new.
+priv const USED: u64 = 0
+/// The grid. If it is `NONE`, the grid is in the cells of the caller instead.
+priv const ROOT: u64 = 1
+priv const RULE: u64 = 2
+/// The longest jump to try, as a power of two.
+priv const STEP: u64 = 3
+/// 1 if the memory was cleared after the last jump that did fit.
+priv const CLEARED: u64 = 4
+priv const WALLS: u64 = 8
+
+// The words of a node. A leaf has cells instead of the four smaller squares, one per bit and row by
+// row: NW and NE are the ones that are alive, and SW and SE the ones that are inside the grid. The
+// others are wall, which is always dead. That makes a square at the edge different from the same
+// cells in the middle, so what is remembered about one is never used for the other.
+priv const NODE_WORDS: u64 = 6
+priv const NW: u64 = 0
+priv const NE: u64 = 1
+priv const SW: u64 = 2
+priv const SE: u64 = 3
+/// The middle of the node after 2^(level - 2) generations, or `NONE` if it isn't known yet.
+priv const FULL: u64 = 4
+/// The next node in the same slot of the hash table.
+priv const NEXT: u64 = 5
+
+/// Where everything is in the memory, and the rule.
+priv struct Tree {
+    nodes: u64
+    squares: u64
+    leaves: u64
+    /// The middle of a node after 2^step generations, if that is fewer than in `FULL`: three words
+    /// for the node, the step and the result. A new one replaces the one in its slot.
+    partials: u64
+    counts: Vec<Count>
+}
+
+/// A number of neighbours that leaves some cells alive. Every field is all zeros or all ones.
+@derive(Copy)
+priv struct Count {
+    birth: u64
+    survive: u64
+    // Whether each bit of the number is 0.
+    not1: u64
+    not2: u64
+    not4: u64
+    not8: u64
+}
+
+priv fn tree_for(memory_len: u64, rule: vita.Rule) -> Tree {
+    let nodes = (memory_len - HEADER) / WORDS_PER_NODE
+    let squares = HEADER + nodes * NODE_WORDS
+    let leaves = squares + nodes
+    let counts = [
+        Count {
+            birth: mask((rule.birth >> n) & 1 == 1),
+            survive: mask((rule.survive >> n) & 1 == 1),
+            not1: mask(n & 1 == 0),
+            not2: mask(n & 2 == 0),
+            not4: mask(n & 4 == 0),
+            not8: mask(n & 8 == 0),
+        }
+        for n in 0u16..9 if ((rule.birth | rule.survive) >> n) & 1 == 1
+    ]
+    Tree { nodes, squares, leaves, partials: leaves + nodes / 4, counts }
+}
+
+priv fn mask(set: bool) -> u64 { if set { std.u64.MAX } else { 0 } }
+
+priv fn side(level: u32) -> u64 { 1u64 << level.to_u64() }
+
+priv fn field(memory: [u32], id: u32, word: u64) -> u32 {
+    memory[HEADER + id.to_u64() * NODE_WORDS + word]
+}
+
+priv fn pair(memory: [u32], id: u32, word: u64) -> u64 {
+    field(memory, id, word).to_u64() | (field(memory, id, word + 1).to_u64() << 32)
+}
+
+priv fn alive_bits(memory: [u32], leaf: u32) -> u64 { pair(memory, leaf, NW) }
+
+/// Forgets every node. The rule and the step stay.
+priv fn forget(mut memory: [u32], tree: Tree) {
+    memory[USED] = 1
+    memory[ROOT] = NONE
+    std.slice.fill(mut memory[WALLS..HEADER], NONE)
+    std.slice.fill(mut memory[tree.squares..], 0)
+}
+
+priv fn leaf(mut memory: [u32], tree: Tree, alive: u64, inside: u64) -> u32 {
+    let slot = tree.leaves
+    let square = (alive.to_u32(), (alive >> 32).to_u32(), inside.to_u32(), (inside >> 32).to_u32())
+    find(mut memory, slot, tree.nodes / 4, tree.nodes, square)
+}
+
+priv fn join(mut memory: [u32], tree: Tree, nw: u32, ne: u32, sw: u32, se: u32) -> u32 {
+    if nw == NONE || ne == NONE || sw == NONE || se == NONE { return NONE }
+    find(mut memory, tree.squares, tree.nodes, tree.nodes, (nw, ne, sw, se))
+}
+
+/// Looks for a node in the hash table at `table`, and makes it if there isn't one.
+priv fn find(
+    mut memory: [u32],
+    table: u64,
+    slots: u64,
+    nodes: u64,
+    square: (u32, u32, u32, u32),
+) -> u32 {
+    let slot = table + (hash(square) & (slots - 1))
+    let id = memory[slot]
+    while id != NONE {
+        let at = HEADER + id.to_u64() * NODE_WORDS
+        if memory[at] == square.0
+            && memory[at + 1] == square.1
+            && memory[at + 2] == square.2
+            && memory[at + 3] == square.3 {
+            return id
+        }
+        id = memory[at + NEXT]
+    }
+
+    let new = memory[USED]
+    if new.to_u64() == nodes { return NONE }
+    memory[USED] = new + 1
+    let at = HEADER + new.to_u64() * NODE_WORDS
+    memory[at] = square.0
+    memory[at + 1] = square.1
+    memory[at + 2] = square.2
+    memory[at + 3] = square.3
+    memory[at + FULL] = NONE
+    memory[at + NEXT] = memory[slot]
+    memory[slot] = new
+    new
+}
+
+@overflow(wrap)
+priv fn hash(square: (u32, u32, u32, u32)) -> u64 {
+    let h = square.0.to_u64() * 0x9e3779b97f4a7c15
+    h = (h ^ (h >> 29) ^ square.1.to_u64()) * 0xc2b2ae3d27d4eb4f
+    h = (h ^ (h >> 29) ^ square.2.to_u64()) * 0x165667b19e3779f9
+    h = (h ^ (h >> 29) ^ square.3.to_u64()) * 0xd6e8feb86659fd93
+    h >> 32
+}
+
+/// A square outside the grid.
+priv fn wall(mut memory: [u32], tree: Tree, level: u32) -> u32 {
+    let at = WALLS + level.to_u64()
+    if memory[at] == NONE {
+        memory[at] = if level == LEAF_LEVEL {
+            leaf(mut memory, tree, 0, 0)
+        } else {
+            let w = wall(mut memory, tree, level - 1)
+            join(mut memory, tree, w, w, w, w)
+        }
+    }
+    memory[at]
+}
+
+/// Puts walls around a node, which makes it twice as big.
+priv fn surround(mut memory: [u32], tree: Tree, id: u32, level: u32) -> u32 {
+    if id == NONE { return NONE }
+    let w = wall(mut memory, tree, level - 1)
+    let nw = join(mut memory, tree, w, w, w, field(memory, id, NW))
+    let ne = join(mut memory, tree, w, w, field(memory, id, NE), w)
+    let sw = join(mut memory, tree, w, field(memory, id, SW), w, w)
+    let se = join(mut memory, tree, field(memory, id, SE), w, w, w)
+    join(mut memory, tree, nw, ne, sw, se)
+}
+
+/// The middle of a node, half its size, as it is now.
+priv fn middle(mut memory: [u32], tree: Tree, id: u32, level: u32) -> u32 {
+    let nw = field(memory, id, NW)
+    let ne = field(memory, id, NE)
+    let sw = field(memory, id, SW)
+    let se = field(memory, id, SE)
+    if level == BASE_LEVEL {
+        let alive = middle_bits(memory, id, NW)
+        let inside = middle_bits(memory, id, SW)
+        return leaf(mut memory, tree, alive, inside)
+    }
+    let a = field(memory, nw, SE)
+    let b = field(memory, ne, SW)
+    let c = field(memory, sw, NE)
+    let d = field(memory, se, NW)
+    join(mut memory, tree, a, b, c, d)
+}
+
+/// The middle 8 x 8 bits of a node of 16 x 16 cells: what is alive for `NW`, or inside for `SW`.
+priv fn middle_bits(memory: [u32], id: u32, word: u64) -> u64 {
+    let left: u64 = 0x0f0f0f0f0f0f0f0f
+    let right: u64 = 0xf0f0f0f0f0f0f0f0
+    let nw = pair(memory, field(memory, id, NW), word)
+    let ne = pair(memory, field(memory, id, NE), word)
+    let sw = pair(memory, field(memory, id, SW), word)
+    let se = pair(memory, field(memory, id, SE), word)
+    ((nw & right) >> 36) | ((ne & left) >> 28) | ((sw & right) << 28) | ((se & left) << 36)
+}
+
+/// The middle of a node after 2^step generations, or after 2^(level - 2) if that is fewer: further
+/// on, cells outside of the node matter.
+priv fn result_of(mut memory: [u32], tree: Tree, id: u32, level: u32, step: u32) -> u32 {
+    if id == NONE { return NONE }
+    let full = level - 2 <= step
+    let slot = tree.partials + 3 * (partial_hash(id, step) & (tree.nodes / 4 - 1))
+    if full {
+        let known = field(memory, id, FULL)
+        if known != NONE { return known }
+    } else if memory[slot] == id && memory[slot + 1] == step {
+        return memory[slot + 2]
+    }
+
+    let result = if level == BASE_LEVEL {
+        play(mut memory, tree, id, 1u32 << std.num.min(step, BASE_LEVEL - 2))
+    } else {
+        parts_result(mut memory, tree, id, level, step, full)
+    }
+    if result == NONE { return NONE }
+    if full {
+        memory[HEADER + id.to_u64() * NODE_WORDS + FULL] = result
+    } else {
+        memory[slot] = id
+        memory[slot + 1] = step
+        memory[slot + 2] = result
+    }
+    result
+}
+
+@overflow(wrap)
+priv fn partial_hash(id: u32, step: u32) -> u64 {
+    (((id * 0x9e3779b1) ^ (step * 0x85ebca6b)) >> 7).to_u64()
+}
+
+/// Works out a result from those of smaller nodes.
+priv fn parts_result(
+    mut memory: [u32],
+    tree: Tree,
+    id: u32,
+    level: u32,
+    step: u32,
+    full: bool,
+) -> u32 {
+    // The node as four rows of four squares.
+    let quarters: [u32; 16] = [0; 16]
+    for row in 0u64..4 {
+        for col in 0u64..4 {
+            let half = field(memory, id, row / 2 * 2 + col / 2)
+            quarters[row * 4 + col] = field(memory, half, row % 2 * 2 + col % 2)
+        }
+    }
+
+    // Nine squares half the size of the node, which overlap by half.
+    let ninths: [u32; 9] = [0; 9]
+    for row in 0u64..3 {
+        for col in 0u64..3 {
+            let i = row * 4 + col
+            let square = join(
+                mut memory, tree,
+                quarters[i],
+                quarters[i + 1],
+                quarters[i + 4],
+                quarters[i + 5],
+            )
+            if square == NONE { return NONE }
+            ninths[row * 3 + col] = if full {
+                // Half of the generations here, and the other half below.
+                result_of(mut memory, tree, square, level - 1, step)
+            } else {
+                middle(mut memory, tree, square, level - 1)
+            }
+        }
+    }
+
+    let results: [u32; 4] = [0; 4]
+    for row in 0u64..2 {
+        for col in 0u64..2 {
+            let i = row * 3 + col
+            let square =
+                join(mut memory, tree, ninths[i], ninths[i + 1], ninths[i + 3], ninths[i + 4])
+            results[row * 2 + col] = result_of(mut memory, tree, square, level - 1, step)
+        }
+    }
+    join(mut memory, tree, results[0], results[1], results[2], results[3])
+}
+
+/// Works out the generations of a node of 16 x 16 cells one by one, and returns its middle after
+/// the last one. There can be at most four.
+///
+/// It works on four rows at a time, with 16 bits each. The shifts to the left and right also move
+/// bits from one row to the next, but only into the outer columns. Those are wrong anyway, because
+/// the cells next to them are missing. The mistakes move in by one cell per generation, and never
+/// reach the middle.
+priv fn play(mut memory: [u32], tree: Tree, id: u32, generations: u32) -> u32 {
+    let cells = rows(memory, id, NW)
+    let inside = rows(memory, id, SW)
+    for _ in 0..generations {
+        let above: [u64; 4] = [
+            cells[0] << 16,
+            (cells[1] << 16) | (cells[0] >> 48),
+            (cells[2] << 16) | (cells[1] >> 48),
+            (cells[3] << 16) | (cells[2] >> 48),
+        ]
+        let below: [u64; 4] = [
+            (cells[0] >> 16) | (cells[1] << 48),
+            (cells[1] >> 16) | (cells[2] << 48),
+            (cells[2] >> 16) | (cells[3] << 48),
+            cells[3] >> 16,
+        ]
+        for i in 0u64..4 {
+            cells[i] = step_rows(above[i], cells[i], below[i], tree.counts) & inside[i]
+        }
+    }
+    let alive = narrow(cells[1] >> 4) | (narrow(cells[2] >> 4) << 32)
+    let inside_middle = middle_bits(memory, id, SW)
+    leaf(mut memory, tree, alive, inside_middle)
+}
+
+/// The next generation of four rows. Every number of cells is spread over several words, one per
+/// binary digit.
+@inline(always)
+priv fn step_rows(above: u64, here: u64, below: u64, counts: [Count]) -> u64 {
+    // First the live cells above and below, and then the whole column of three.
+    let pair1 = above ^ below
+    let pair2 = above & below
+    let column1 = pair1 ^ here
+    let column2 = pair2 | (pair1 & here)
+    let left1 = column1 << 1
+    let left2 = column2 << 1
+    let right1 = column1 >> 1
+    let right2 = column2 >> 1
+
+    // The neighbours are the pair and the columns on each side.
+    let sides1 = left1 ^ right1
+    let n1 = sides1 ^ pair1
+    let carry2 = (left1 & right1) | (sides1 & pair1)
+    let sides2 = left2 ^ right2
+    let middle2 = pair2 ^ carry2
+    let n2 = sides2 ^ middle2
+    let a = left2 & right2
+    let b = pair2 & carry2
+    let c = sides2 & middle2
+    let n4 = a ^ b ^ c
+    let n8 = (a & b) | (a & c) | (b & c)
+
+    let next: u64 = 0
+    for k in counts {
+        let changed = (k.birth & (here ^ std.u64.MAX)) | (k.survive & here)
+        next = next
+            | (changed & (n1 ^ k.not1) & (n2 ^ k.not2) & (n4 ^ k.not4) & (n8 ^ k.not8))
+    }
+    next
+}
+
+/// Turns the four leaves of a node into 16 rows of 16 bits: what is alive for `NW`, or inside for
+/// `SW`.
+priv fn rows(memory: [u32], id: u32, word: u64) -> [u64; 4] {
+    let nw = pair(memory, field(memory, id, NW), word)
+    let ne = pair(memory, field(memory, id, NE), word)
+    let sw = pair(memory, field(memory, id, SW), word)
+    let se = pair(memory, field(memory, id, SE), word)
+    [
+        widen(nw) | (widen(ne) << 8),
+        widen(nw >> 32) | (widen(ne >> 32) << 8),
+        widen(sw) | (widen(se) << 8),
+        widen(sw >> 32) | (widen(se >> 32) << 8),
+    ]
+}
+
+/// Puts a zero byte after each of the four lowest bytes.
+priv fn widen(bits: u64) -> u64 {
+    let x = bits & 0x00000000ffffffff
+    x = (x | (x << 16)) & 0x0000ffff0000ffff
+    (x | (x << 8)) & 0x00ff00ff00ff00ff
+}
+
+/// Drops every second byte.
+priv fn narrow(bits: u64) -> u64 {
+    let x = bits & 0x00ff00ff00ff00ff
+    x = (x | (x >> 8)) & 0x0000ffff0000ffff
+    (x | (x >> 16)) & 0x00000000ffffffff
+}

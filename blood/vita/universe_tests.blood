@@ -1,0 +1,57 @@
+namespace vita
+
+fn cells_of(u: Universe) -> Vec<u8> {
+    let cells = Vec.filled<u8>(u.size(), DEAD)
+    u.read(mut cells)
+    cells
+}
+
+test "a universe plays the same game as tick" (seed: u64, mut random: std.Tape) {
+    let height = random.pick(6) + 1
+    let width = random.pick(40) + 1
+    let u = Universe.new(height, width)
+    u.randomize(50, mut std.rand.seeded(seed))
+    let cells = cells_of(u)
+    for count in 0u64..4u64 {
+        for _ in 0..count { cells = after(cells, height, width, DAY_AND_NIGHT) }
+        u.advance(count, DAY_AND_NIGHT)
+        assert cells_of(u) == cells
+    }
+    u.tick(CONWAY)
+    assert cells_of(u) == after(cells, height, width, CONWAY)
+}
+
+test "a new universe is empty and has the right size" {
+    let u = Universe.new(3, 5)
+    assert u.height() == 3
+    assert u.width() == 5
+    assert u.size() == 15
+    assert cells_of(u) == Vec.filled<u8>(15, DEAD)
+}
+
+test "edits to a universe match the ones on a plain grid" {
+    let u = Universe.new(8, 9)
+    let cells = Vec.filled<u8>(72, DEAD)
+    u.place(4, 5, GLIDER)
+    place(mut cells, 8, 9, 4, 5, GLIDER)
+    u.toggle(7, 8)
+    toggle(mut cells, 9, 7, 8)
+    assert cells_of(u) == cells
+
+    let copy = Universe.new(8, 9)
+    copy.write(cells_of(u))
+    assert cells_of(copy) == cells
+}
+
+test "randomize follows the percentage" {
+    let u = Universe.new(50, 50)
+    let random = std.rand.seeded(1)
+    u.randomize(0, mut random)
+    assert cells_of(u) == Vec.filled<u8>(2500, DEAD)
+    u.randomize(101, mut random)
+    assert cells_of(u) == Vec.filled<u8>(2500, ALIVE)
+    u.randomize(50, mut random)
+    let alive: u64 = 0
+    for cell in cells_of(u) { alive += cell.to_u64() }
+    assert alive > 750 && alive < 1250
+}

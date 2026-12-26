@@ -1,0 +1,64 @@
+namespace vita
+
+/// A game with its grid. `Universe` looks after the memory that the functions on plain grids, like
+/// `tick`, leave to the caller. It does what `game.Universe` does in Go, but with shorter names.
+pub struct Universe {
+    priv height: u64
+    priv width: u64
+    priv cells: Vec<u8>
+    priv next: Vec<u8>
+}
+
+/// Every cell starts dead.
+pub fn Universe.new(height: u64, width: u64) -> Universe {
+    Universe {
+        height,
+        width,
+        cells: Vec.filled(height * width, DEAD),
+        next: Vec.filled(height * width, DEAD),
+    }
+}
+
+pub fn Universe.height(u: Universe) -> u64 { u.height }
+
+pub fn Universe.width(u: Universe) -> u64 { u.width }
+
+/// The number of cells.
+pub fn Universe.size(u: Universe) -> u64 { u.cells.len() }
+
+/// Copies every cell into `cells`: one byte each, row by row, either `DEAD` or `ALIVE`.
+pub fn Universe.read(u: Universe, mut cells: [u8]) requires cells.len == u.cells.len() {
+    let _ = std.slice.copy_from(mut cells, u.cells)
+}
+
+/// Replaces every cell. The layout is the same as in `read`.
+pub fn Universe.write(mut u: Universe, cells: [u8]) requires cells.len == u.cells.len() {
+    let _ = std.slice.copy_from(mut u.cells, cells)
+}
+
+/// Moves on one generation. Cells past the edge count as dead.
+pub fn Universe.tick(mut u: Universe, rule: Rule) { u.advance(1, rule) }
+
+/// Moves on `count` generations.
+pub fn Universe.advance(mut u: Universe, count: u64, rule: Rule) {
+    for _ in 0..count {
+        tick(u.cells, mut u.next, u.height, u.width, rule)
+        std.mem.swap(mut u.cells, mut u.next)
+    }
+}
+
+/// Brings a dead cell to life, or the other way round.
+pub fn Universe.toggle(mut u: Universe, row: u64, col: u64) {
+    toggle(mut u.cells, u.width, row, col)
+}
+
+/// Draws `figure` with its middle at the given cell. Whatever falls outside the grid is left out.
+pub fn Universe.place(mut u: Universe, row: u64, col: u64, figure: Figure) {
+    place(mut u.cells, u.height, u.width, row, col, figure)
+}
+
+/// Fills the grid at random, so that roughly `population` percent of the cells are alive.
+pub fn Universe.randomize(mut u: Universe, population: u32, mut random: std.rand.Rng) {
+    for cell in mut u.cells { cell = random.next().to_u8() }
+    populate(mut u.cells, population)
+}

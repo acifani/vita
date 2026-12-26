@@ -473,17 +473,21 @@
         </fieldset>
 
         <details id="floor">
-            <summary>Go options</summary>
+            <summary>Engine options</summary>
             <div class="choices">
                 <input type="checkbox" id="simd" />
                 <label for="simd">Go: SIMD</label>
 
                 <input type="checkbox" id="unsafe" />
                 <label for="unsafe">Go: unsafe</label>
+
+                <input type="checkbox" id="hashlife" />
+                <label for="hashlife">Hashlife</label>
             </div>
             <p class="hint">
                 SIMD: works on 16 cells at a time. Unsafe: never frees memory and skips safety checks.
-                Go (fast) is both.
+                Go (fast) is both. Hashlife: remembers what it has already seen, in Go or in Blood.
+                It gets very fast once the grid settles, but is slow with Seeds, and has no SIMD.
             </p>
         </details>
 
