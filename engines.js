@@ -16,10 +16,10 @@ const load = (file, imports) =>
 
 // Each one takes a height and a width.
 export const loaders = {
-    go: goLoader("./vita.wasm?v=fc9dd8a8"),
-    "go-simd": goLoader("./vita-simd.wasm?v=fc9dd8a8"),
-    "go-unsafe": goLoader("./vita-unsafe.wasm?v=fc9dd8a8"),
-    "go-simd-unsafe": goLoader("./vita-simd-unsafe.wasm?v=fc9dd8a8"),
+    go: goLoader("./vita.wasm?v=a093f942"),
+    "go-simd": goLoader("./vita-simd.wasm?v=a093f942"),
+    "go-unsafe": goLoader("./vita-unsafe.wasm?v=a093f942"),
+    "go-simd-unsafe": goLoader("./vita-simd-unsafe.wasm?v=a093f942"),
     blood: loadBlood,
 };
 
@@ -33,7 +33,7 @@ function goLoader(file) {
 }
 
 async function loadBlood(height, width) {
-    const { instance } = await load("./vita-blood.wasm?v=fc9dd8a8", {});
+    const { instance } = await load("./vita-blood.wasm?v=a093f942", {});
     return bloodEngine(instance.exports, height, width);
 }
 
