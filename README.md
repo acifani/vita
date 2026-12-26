@@ -33,7 +33,7 @@ func main() {
 In Blood:
 
 ```shell
-blood pkg add github:acifani/vita@blood-v0.1.0 --path=blood/vita
+blood pkg add github:acifani/vita@blood-v0.1.1 --path=blood/vita
 ```
 
 ```blood
