@@ -1,5 +1,6 @@
-// The game exists twice, in Go and in Blood. Both engines below have the same
-// methods, so the page can swap one for the other in the middle of a game.
+// The game exists in Go and in Blood, and the Makefile builds the Go one in
+// several ways. All the engines below have the same methods, so the page can swap
+// one for another in the middle of a game.
 //
 // `cells()` returns one byte per cell, row by row, where 1 is alive. Read it
 // again after every other call: the engines move their memory around.
@@ -13,14 +14,25 @@ const FIGURES = { glider: 0, pulsar: 1 };
 const load = (file, imports) =>
     WebAssembly.instantiateStreaming(fetch(new URL(file, import.meta.url)), imports);
 
-export async function loadGo(height, width) {
-    const go = new Go(); // From wasm_exec.js
-    const { instance } = await load("./vita.wasm", go.importObject);
-    go.run(instance);
-    return goEngine(instance.exports, height, width);
+// Each one takes a height and a width.
+export const loaders = {
+    go: goLoader("./vita.wasm"),
+    "go-simd": goLoader("./vita-simd.wasm"),
+    "go-unsafe": goLoader("./vita-unsafe.wasm"),
+    "go-simd-unsafe": goLoader("./vita-simd-unsafe.wasm"),
+    blood: loadBlood,
+};
+
+function goLoader(file) {
+    return async (height, width) => {
+        const go = new Go(); // From wasm_exec.js
+        const { instance } = await load(file, go.importObject);
+        go.run(instance);
+        return goEngine(instance.exports, height, width);
+    };
 }
 
-export async function loadBlood(height, width) {
+async function loadBlood(height, width) {
     const { instance } = await load("./vita-blood.wasm", {});
     return bloodEngine(instance.exports, height, width);
 }

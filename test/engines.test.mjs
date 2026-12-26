@@ -1,9 +1,9 @@
-// Checks that the Go and Blood builds play the same game. Run `make build` first.
+// Checks that all the Go builds and the Blood one play the same game. Run `make build` first.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import "../public/wasm_exec.js";
-import { loadBlood, loadGo } from "../public/engines.js";
+import { loaders } from "../public/engines.js";
 
 const HEIGHT = 40;
 const WIDTH = 57; // Not a multiple of 8 or 16, so the leftover cells are covered too.
@@ -12,7 +12,8 @@ const WIDTH = 57; // Not a multiple of 8 or 16, so the leftover cells are covere
 globalThis.fetch = async (url) =>
     new Response(await readFile(url), { headers: { "Content-Type": "application/wasm" } });
 
-const bothEngines = () => Promise.all([loadGo(HEIGHT, WIDTH), loadBlood(HEIGHT, WIDTH)]);
+const allEngines = () =>
+    Promise.all(Object.values(loaders).map((load) => load(HEIGHT, WIDTH)));
 
 const alive = (engine) => engine.cells().reduce((sum, cell) => sum + cell, 0);
 
@@ -33,24 +34,28 @@ function seeds(cells, height, width) {
 
 for (const rule of ["conway", "seeds", "daynight"]) {
     test(`100 generations of ${rule} are the same`, async () => {
-        const [go, blood] = await bothEngines();
+        const engines = await allEngines();
+        const [go, ...others] = engines;
         go.randomize(50);
-        blood.setCells(go.cells());
-        for (const engine of [go, blood]) engine.setRule(rule);
+        for (const engine of others) engine.setCells(go.cells());
+        for (const engine of engines) engine.setRule(rule);
 
         for (let generation = 1; generation <= 100; generation++) {
-            for (const engine of [go, blood]) engine.tick();
-            assert.deepEqual(blood.cells(), go.cells(), `generation ${generation}`);
+            for (const engine of engines) engine.tick();
+            for (const engine of others) {
+                assert.deepEqual(engine.cells(), go.cells(), `generation ${generation}`);
+            }
         }
     });
 }
 
 test("a new size starts empty and keeps the rule", async () => {
-    const [go, blood] = await bothEngines();
-    for (const engine of [go, blood]) engine.setRule("seeds");
+    const engines = await allEngines();
+    const [go, ...others] = engines;
+    for (const engine of engines) engine.setRule("seeds");
 
     for (const [height, width] of [[176, 176], [10, 13], [88, 88]]) {
-        for (const engine of [go, blood]) {
+        for (const engine of engines) {
             engine.randomize(50);
             engine.resize(height, width);
             assert.equal(engine.cells().length, height * width);
@@ -58,9 +63,9 @@ test("a new size starts empty and keeps the rule", async () => {
         }
 
         go.randomize(50);
-        blood.setCells(go.cells());
+        for (const engine of others) engine.setCells(go.cells());
         const expected = seeds(go.cells().slice(), height, width);
-        for (const engine of [go, blood]) {
+        for (const engine of engines) {
             engine.tick();
             assert.deepEqual(engine.cells(), expected, `${height} x ${width}`);
         }
@@ -68,23 +73,40 @@ test("a new size starts empty and keeps the rule", async () => {
 });
 
 test("clicks do the same, also at the edges", async () => {
-    const [go, blood] = await bothEngines();
+    const engines = await allEngines();
+    const [go, ...others] = engines;
     for (const row of [0, 1, 20, HEIGHT - 1]) {
         for (const column of [0, 1, 20, WIDTH - 1]) {
             for (const action of ["toggle", "glider", "pulsar"]) {
-                for (const engine of [go, blood]) {
+                for (const engine of engines) {
                     if (action === "toggle") engine.toggle(row, column);
                     else engine.place(action, row, column);
                 }
-                assert.deepEqual(blood.cells(), go.cells(), `${action} at ${row}, ${column}`);
+                for (const engine of others) {
+                    assert.deepEqual(engine.cells(), go.cells(), `${action} at ${row}, ${column}`);
+                }
             }
         }
     }
     assert.ok(alive(go) > 0);
 });
 
+// The unsafe builds never free memory, so a tick must not allocate any.
+for (const name of ["go-unsafe", "go-simd-unsafe"]) {
+    test(`${name} does not run out of memory`, async (t) => {
+        const instantiate = t.mock.method(WebAssembly, "instantiateStreaming");
+        const engine = await loaders[name](HEIGHT, WIDTH);
+        const { instance } = await instantiate.mock.calls[0].result;
+        engine.randomize(50);
+        engine.tick();
+        const before = instance.exports.memory.buffer.byteLength;
+        for (let i = 0; i < 100_000; i++) engine.tick();
+        assert.equal(instance.exports.memory.buffer.byteLength, before);
+    });
+}
+
 test("randomize fills about as many cells", async () => {
-    for (const engine of await bothEngines()) {
+    for (const engine of await allEngines()) {
         engine.randomize(0);
         assert.equal(alive(engine), 0);
         engine.randomize(50);

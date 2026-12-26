@@ -5,10 +5,11 @@ Conway's Game of Life in WebAssembly, written twice: in Go and in [Blood](https:
 ## Layout
 
 - `lib/game`: the game as a Go library, `github.com/acifani/vita/lib/game`. Other projects import it, so keep its exported names working.
-- `main.go`: the Go build of the website's engine
+- `lib/experimental`: other implementations of the game in Go, one package each. Their names can change. `simd` is the only one so far.
+- `main.go`: the website's engine in Go. The `Makefile` builds it in every combination of two independent choices: the implementation, which `universe*.go` picks with a build tag, and safe or unsafe, which is only about compiler options. Unsafe builds never free memory, so a tick must not allocate any.
 - `blood/vita`: the game as a Blood package. Other projects can add it, so keep its public names working and don't give it native code or `@export`: they would have to approve it.
 - `blood/web`: the website's engine in Blood
-- `public`: the website. `engines.js` gives both builds the same interface, `index.js` draws the grid, and `drip.js` animates the drop that falls from the engine switch.
+- `public`: the website. `engines.js` gives all the builds the same interface, `index.js` draws the grid, and `drip.js` animates the drop that falls from the engine switch.
 
 ## Development
 
@@ -16,7 +17,7 @@ You need Go, [TinyGo](https://tinygo.org/getting-started/install/), Blood with `
 
 ```shell
 make test          # test the Go and Blood code
-make test_engines  # build both and check that they play the same games
+make test_engines  # build all the engines and check that they play the same games
 make run           # build and serve the website on http://localhost:8080
 ```
 

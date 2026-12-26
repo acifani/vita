@@ -88,8 +88,40 @@
             padding: 0.5rem 0.75rem 0.75rem;
         }
 
+        details {
+            border: 1px solid var(--border-color);
+            border-radius: 0.25rem;
+            margin: 0 0 1rem;
+            padding: 0 0.75rem;
+        }
+
+        details[open] {
+            padding-bottom: 0.75rem;
+        }
+
+        summary {
+            cursor: pointer;
+            margin: 0 -0.75rem;
+            padding: 0.5rem 0.75rem;
+            border-radius: 0.25rem;
+        }
+
+        summary:hover {
+            background-color: var(--border-color);
+        }
+
+        details[open] summary {
+            margin-bottom: 0.5rem;
+        }
+
+        summary:focus-visible {
+            outline: 3px solid var(--primary-color);
+            outline-offset: 2px;
+        }
+
         label,
-        legend {
+        legend,
+        summary {
             font-weight: 500;
         }
 
@@ -227,6 +259,23 @@
             box-shadow: inset 0 0 0 2px var(--primary-color);
         }
 
+        /* Unlike the others, these can be on at the same time. */
+        .choices input[type="checkbox"] + label::before {
+            content: "\2713" / "";
+            display: inline-block;
+            width: 1.25em;
+            opacity: 0.2;
+        }
+
+        .choices input[type="checkbox"]:checked + label::before {
+            opacity: 1;
+        }
+
+        .choices input:disabled + label {
+            opacity: 0.4;
+            pointer-events: none;
+        }
+
         .choices input:focus-visible + label {
             outline: 3px solid var(--primary-color);
             outline-offset: 2px;
@@ -241,6 +290,7 @@
             border: 0;
             padding: 0;
             margin: 1.5rem 0 2.5rem; /* Room for the drop to fall */
+            min-width: 0; /* Lets the toggle shrink on a phone */
         }
 
         .engine legend {
@@ -254,8 +304,9 @@
             --trailing: 0.6s linear(0, 0.35 15%, 0.92 34%, 1.07 44%, 1.09 50%, 1.02 66%, 0.99 78%, 1);
             position: relative;
             display: grid;
-            grid-template-columns: 1fr 1fr;
-            width: 12rem;
+            grid-template-columns: repeat(3, 1fr);
+            width: 18rem;
+            max-width: 100%;
             height: 2.75rem;
             border-radius: 1.375rem;
             background-color: rgba(60, 66, 87, 0.12);
@@ -270,7 +321,7 @@
         .toggle::before {
             content: "";
             position: absolute;
-            inset: var(--gap) 50% var(--gap) var(--gap);
+            inset: var(--gap) calc(200% / 3) var(--gap) var(--gap);
             z-index: 1;
             border-radius: 1.125rem;
             background: linear-gradient(#0092b5, #00738f);
@@ -278,12 +329,19 @@
             transition: left var(--leading), right var(--trailing), scale 0.15s;
         }
 
+        /* It can get here from either side, so both edges move together. */
+        .toggle:has(#go-fast:checked)::before {
+            left: calc(100% / 3);
+            right: calc(100% / 3);
+            transition: left var(--trailing), right var(--trailing), scale 0.15s;
+        }
+
         .toggle:has(#blood:checked) {
             background-color: rgba(166, 0, 28, 0.16);
         }
 
         .toggle:has(#blood:checked)::before {
-            left: 50%;
+            left: calc(200% / 3);
             right: var(--gap);
             background: linear-gradient(#cf1030, #96001a);
             box-shadow: 0 2px 6px rgba(150, 0, 26, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.35);
@@ -313,7 +371,7 @@
         .drip {
             position: absolute;
             top: calc(100% - var(--gap) - 1px);
-            left: 75%;
+            left: calc(500% / 6);
             width: 1px;
             height: 1px;
             overflow: visible;
@@ -404,6 +462,9 @@
                 <input type="radio" id="go" name="engine" checked="true" />
                 <label for="go">Go</label>
 
+                <input type="radio" id="go-fast" name="engine" />
+                <label for="go-fast">Go (fast)</label>
+
                 <input type="radio" id="blood" name="engine" />
                 <label for="blood">Blood</label>
 
@@ -411,8 +472,23 @@
             </div>
         </fieldset>
 
+        <details id="floor">
+            <summary>Go options</summary>
+            <div class="choices">
+                <input type="checkbox" id="simd" />
+                <label for="simd">Go: SIMD</label>
+
+                <input type="checkbox" id="unsafe" />
+                <label for="unsafe">Go: unsafe</label>
+            </div>
+            <p class="hint">
+                SIMD: works on 16 cells at a time. Unsafe: never frees memory and skips safety checks.
+                Go (fast) is both.
+            </p>
+        </details>
+
         <fieldset>
-            <legend id="floor">Game</legend>
+            <legend>Game</legend>
             <div class="slider" id="speed-control">
                 <label for="speed">Speed</label>
                 <span id="speed-text"></span>

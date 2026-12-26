@@ -14,6 +14,7 @@ type Universe struct {
 	width      uint32
 	cells      []uint8
 	newCells   []uint8
+	columns    []uint8 // used by TickLifeLike
 	stable     bool
 	Generation uint32
 

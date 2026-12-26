@@ -39,17 +39,19 @@ const everyLane = 0x0101010101010101
 
 // lanes lists the cells that the rule leaves alive. Each one is a state in bit
 // 4 and a number of live neighbors in the bits below, repeated in every byte.
-func (l LifeLike) lanes() []uint64 {
-	lanes := make([]uint64, 0, 18)
+// Only the first count are set. It is an array so that it can stay on the stack.
+func (l LifeLike) lanes() (lanes [18]uint64, count int) {
 	for n := uint64(0); n <= 8; n++ {
 		if l.Birth>>n&1 == 1 {
-			lanes = append(lanes, (Dead<<4|n)*everyLane)
+			lanes[count] = (Dead<<4 | n) * everyLane
+			count++
 		}
 		if l.Survive>>n&1 == 1 {
-			lanes = append(lanes, (Alive<<4|n)*everyLane)
+			lanes[count] = (Alive<<4 | n) * everyLane
+			count++
 		}
 	}
-	return lanes
+	return lanes, count
 }
 
 // TickLifeLike gives the same result as Tick with the matching rule, and is
@@ -59,12 +61,17 @@ func (l LifeLike) lanes() []uint64 {
 // see its neighbors.
 func (u *Universe) TickLifeLike(rule LifeLike) {
 	width := int(u.width)
-	lanes := rule.lanes()
+	allLanes, count := rule.lanes()
+	lanes := allLanes[:count]
 
 	// columns[c+1] is the number of live cells in column c of the rows above, at
 	// and below the current one. The spare zero at each end stands for the
-	// columns past the edge.
-	columns := make([]uint8, width+2)
+	// columns past the edge. It is kept from one tick to the next so that a tick
+	// allocates nothing: some builds never free memory.
+	if len(u.columns) != width+2 {
+		u.columns = make([]uint8, width+2)
+	}
+	columns := u.columns
 
 	changed := uint64(0)
 	for start := 0; start < len(u.cells); start += width {
