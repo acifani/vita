@@ -324,6 +324,10 @@
             margin: 0.5rem 0 0;
         }
 
+        body:has(#gun:enabled) .too-small {
+            display: none;
+        }
+
         .engine {
             border: 0;
             padding: 0;
@@ -482,7 +486,7 @@
     </header>
 
     <main id="board">
-        <noscript>This page is powered by WebAssembly, you need JavaScript to run the game.</noscript>
+        <noscript>Turn on JavaScript to play.</noscript>
         <canvas id="canvas"></canvas>
         <div class="below">
             <p id="status" role="status"></p>
@@ -532,8 +536,7 @@
             </div>
             <p class="hint">
                 SIMD works on 16 cells at a time. Unsafe never frees memory and skips safety checks.
-                Go (fast) uses both. Hashlife reuses results for squares it has seen before, so it speeds up
-                once the grid settles. It is slow with Seeds, and turns SIMD off.
+                Hashlife speeds up once the grid settles, but is slow with Seeds.
             </p>
         </details>
 
@@ -583,7 +586,7 @@
             <legend>On the grid</legend>
             <div class="choices">
                 <input type="radio" id="draw" name="action" checked="true" />
-                <label for="draw">Draw</label>
+                <label for="draw">Draw or erase</label>
 
                 <input type="radio" id="move" name="action" />
                 <label for="move">Move around</label>
@@ -598,15 +601,13 @@
                 <label for="gun">Add a glider gun</label>
             </div>
             <p class="hint">
-                Start on a live cell to erase. Pinch to zoom, or hold Ctrl and turn the mouse wheel.
-            </p>
-            <p class="hint">
                 <a href="https://www.conwaylife.com/wiki/Glider" target="_blank" rel="noopener noreferrer">Glider</a>:
                 smallest moving pattern.
                 <a href="https://www.conwaylife.com/wiki/Pulsar" target="_blank" rel="noopener noreferrer">Pulsar</a>:
-                repeating pattern, period 3.
+                repeats every 3 generations.
                 <a href="https://conwaylife.com/wiki/Gosper_glider_gun" target="_blank" rel="noopener noreferrer">Glider gun</a>:
-                makes a glider every 30 generations, needs a grid of at least 36 × 36.
+                makes a glider every 30 generations.
+                <span class="too-small">It needs a grid of at least 36 × 36.</span>
             </p>
         </fieldset>
 
@@ -623,7 +624,6 @@
                 <label for="daynight">Day &amp; Night</label>
             </div>
             <p class="hint">
-                Conway: standard.
                 <a href="https://conwaylife.com/wiki/OCA:Seeds" target="_blank" rel="noopener noreferrer">Seeds</a>:
                 cells live one generation.
                 <a href="https://conwaylife.com/wiki/OCA:Day_&amp;_Night" target="_blank"

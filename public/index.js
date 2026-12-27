@@ -494,7 +494,7 @@ async function start() {
     $("status").textContent = "Loading the game…";
     await switchEngine();
     if (!engine) {
-        $("status").textContent = "Could not load the game";
+        $("status").textContent = "Could not load the game. Reload the page to try again.";
         return;
     }
     showLiveCells();
