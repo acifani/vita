@@ -44,6 +44,39 @@
 
         canvas {
             display: block;
+            touch-action: pan-y; /* Two fingers zoom the grid, not the page */
+        }
+
+        /* Here one finger is for the grid too. */
+        body:has(#draw:checked, #move:checked) canvas {
+            touch-action: none;
+        }
+
+        body:has(#draw:checked) canvas {
+            cursor: crosshair;
+        }
+
+        body:has(#move:checked) canvas {
+            cursor: grab;
+        }
+
+        .below {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            margin-top: 0.5rem;
+        }
+
+        .zoom {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .zoom span {
+            min-width: 3.5rem;
+            text-align: center;
         }
 
         /* The game comes before the options, to stay in sight while they change. */
@@ -142,6 +175,11 @@
 
         button:active {
             background-color: var(--border-color);
+        }
+
+        button:disabled {
+            opacity: 0.4;
+            pointer-events: none;
         }
 
         button:active,
@@ -286,6 +324,10 @@
             margin: 0.5rem 0 0;
         }
 
+        body:has(#gun:enabled) .too-small {
+            display: none;
+        }
+
         .engine {
             border: 0;
             padding: 0;
@@ -422,11 +464,11 @@
             }
         }
     </style>
-    <link rel="modulepreload" href="./engines.js?v=23c2ee53">
-    <link rel="modulepreload" href="./drip.js?v=23c2ee53">
-    <link rel="preload" href="./vita.wasm?v=23c2ee53" as="fetch" crossorigin>
-    <script src="./wasm_exec.js?v=23c2ee53"></script>
-    <script type="module" src="./index.js?v=23c2ee53"></script>
+    <link rel="modulepreload" href="./engines.js?v=ccbe6434">
+    <link rel="modulepreload" href="./drip.js?v=ccbe6434">
+    <link rel="preload" href="./vita.wasm?v=ccbe6434" as="fetch" crossorigin>
+    <script src="./wasm_exec.js?v=ccbe6434"></script>
+    <script type="module" src="./index.js?v=ccbe6434"></script>
 </head>
 
 <body>
@@ -444,15 +486,23 @@
     </header>
 
     <main id="board">
-        <noscript>This page is powered by WebAssembly, you need JavaScript to run the game.</noscript>
+        <noscript>Turn on JavaScript to play.</noscript>
         <canvas id="canvas"></canvas>
-        <p id="status" role="status"></p>
+        <div class="below">
+            <p id="status" role="status"></p>
+            <div class="zoom" role="group" aria-label="Zoom">
+                <button id="zoom-out" aria-label="Zoom out">&minus;</button>
+                <span id="zoom-text"></span>
+                <button id="zoom-in" aria-label="Zoom in">+</button>
+            </div>
+        </div>
     </main>
 
     <aside aria-label="Options">
         <div class="controls">
             <button id="play-pause" class="primary">Pause</button>
-            <button id="reset">Reset</button>
+            <button id="step">Step</button>
+            <button id="clear">Clear</button>
             <button id="randomize">Randomize</button>
         </div>
 
@@ -486,8 +536,7 @@
             </div>
             <p class="hint">
                 SIMD works on 16 cells at a time. Unsafe never frees memory and skips safety checks.
-                Go (fast) uses both. Hashlife reuses results for squares it has seen before, so it speeds up
-                once the grid settles. It is slow with Seeds, and turns SIMD off.
+                Hashlife speeds up once the grid settles, but is slow with Seeds.
             </p>
         </details>
 
@@ -513,7 +562,7 @@
             <div class="slider">
                 <label for="grid-size">Grid size</label>
                 <span id="grid-size-text"></span>
-                <input type="range" id="grid-size" name="grid-size" list="grid-size-marks" min="0" max="5" value="3" />
+                <input type="range" id="grid-size" name="grid-size" list="grid-size-marks" min="0" max="7" value="3" />
                 <datalist id="grid-size-marks">
                     <option value="0"></option>
                     <option value="1"></option>
@@ -521,32 +570,44 @@
                     <option value="3"></option>
                     <option value="4"></option>
                     <option value="5"></option>
+                    <option value="6"></option>
+                    <option value="7"></option>
                 </datalist>
             </div>
 
             <div class="slider">
-                <label for="live-population">Live cells</label>
-                <input type="range" id="live-population" name="live-population" min="0" max="100" step="5" value="50" />
+                <label for="live-population">Live cells after Randomize</label>
+                <span id="live-population-text"></span>
+                <input type="range" id="live-population" name="live-population" min="0" max="100" step="5" value="40" />
             </div>
         </fieldset>
 
         <fieldset>
-            <legend>On click</legend>
+            <legend>On the grid</legend>
             <div class="choices">
-                <input type="radio" id="toggle" name="action" checked="true" />
-                <label for="toggle">Toggle a cell</label>
+                <input type="radio" id="draw" name="action" checked="true" />
+                <label for="draw">Draw or erase</label>
+
+                <input type="radio" id="move" name="action" />
+                <label for="move">Move around</label>
 
                 <input type="radio" id="glider" name="action" />
                 <label for="glider">Add a glider</label>
 
                 <input type="radio" id="pulsar" name="action" />
                 <label for="pulsar">Add a pulsar</label>
+
+                <input type="radio" id="gun" name="action" />
+                <label for="gun">Add a glider gun</label>
             </div>
             <p class="hint">
                 <a href="https://www.conwaylife.com/wiki/Glider" target="_blank" rel="noopener noreferrer">Glider</a>:
                 smallest moving pattern.
                 <a href="https://www.conwaylife.com/wiki/Pulsar" target="_blank" rel="noopener noreferrer">Pulsar</a>:
-                repeating pattern, period 3.
+                repeats every 3 generations.
+                <a href="https://conwaylife.com/wiki/Gosper_glider_gun" target="_blank" rel="noopener noreferrer">Glider gun</a>:
+                makes a glider every 30 generations.
+                <span class="too-small">It needs a grid of at least 36 × 36.</span>
             </p>
         </fieldset>
 
@@ -563,7 +624,6 @@
                 <label for="daynight">Day &amp; Night</label>
             </div>
             <p class="hint">
-                Conway: standard.
                 <a href="https://conwaylife.com/wiki/OCA:Seeds" target="_blank" rel="noopener noreferrer">Seeds</a>:
                 cells live one generation.
                 <a href="https://conwaylife.com/wiki/OCA:Day_&amp;_Night" target="_blank"

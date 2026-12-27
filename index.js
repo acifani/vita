@@ -1,44 +1,93 @@
-import { drip } from "./drip.js?v=23c2ee53";
-import { loaders } from "./engines.js?v=23c2ee53";
+import { drip } from "./drip.js?v=ccbe6434";
+import { loaders } from "./engines.js?v=ccbe6434";
 
 // Pixels from one square to the next, for each position of the grid size slider:
 // the smaller the squares, the bigger the grid. They all divide 704, so on a
 // wide screen the grid always fills its 705 pixels, the last of which is border.
-const STEPS = [32, 22, 16, 11, 8, 4];
+const STEPS = [32, 22, 16, 11, 8, 4, 2, 1];
 const BORDER = 1;
 
+// The biggest that zooming in makes a square, and the smallest one with a border.
+const MAX_STEP = 64;
+const MIN_BORDERED_STEP = 4;
+
 const GRID_COLOR = "#e0e1e4";
-const ALIVE_COLOR = "#3c4257";
-const DEAD_COLOR = "#fff";
+// Like #3c4257 and #ffffff, but as the bytes of a pixel: the last one is red.
+const ALIVE_PIXEL = 0xff57423c;
+const DEAD_PIXEL = 0xffffffff;
 
 const $ = (id) => document.getElementById(id);
 const checked = (name) => document.querySelector(`input[name="${name}"]:checked`).id;
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
 const canvas = $("canvas");
 const ctx = canvas.getContext("2d");
 
 let step; // One of STEPS
 let size; // Rows in the grid, and columns too
+let ratio; // Pixels of the screen in each pixel of the page
 
 const engines = {}; // Promises, so that each engine loads once, when first needed
 let engine;
 
 const loadEngine = (name) => (engines[name] ??= loaders[name](size, size));
 
-// What is on the canvas now. Most cells stay the same from one generation to
-// the next, so only the ones that changed are drawn again.
-let shown;
+// The whole grid with one pixel per cell. The canvas shows a part of it, enlarged.
+const picture = document.createElement("canvas");
+const pictureCtx = picture.getContext("2d");
+let image;
+let pixels; // The same memory as `image`, with one number per pixel
+
+// The part of the grid on the canvas: how many pixels of the screen a cell takes,
+// and the column and row at the top left corner, which can be in the middle of a cell.
+const view = { scale: 1, x: 0, y: 0 };
+
+const smallestScale = () => step * ratio;
 
 function draw() {
     const cells = engine.cells();
-    for (let i = 0; i < cells.length; i++) {
-        if (cells[i] === shown[i]) continue;
-        shown[i] = cells[i];
-        const column = i % size;
-        const row = (i - column) / size;
-        ctx.fillStyle = cells[i] ? ALIVE_COLOR : DEAD_COLOR;
-        ctx.fillRect(column * step + BORDER, row * step + BORDER, step - BORDER, step - BORDER);
+    for (let i = 0; i < cells.length; i++) pixels[i] = cells[i] ? ALIVE_PIXEL : DEAD_PIXEL;
+    pictureCtx.putImageData(image, 0, 0);
+
+    const { scale, x, y } = view;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(picture, -x * scale, -y * scale, size * scale, size * scale);
+
+    // When cells are too small for borders, only the grid has one.
+    const every = scale >= MIN_BORDERED_STEP * ratio ? 1 : size;
+    const border = Math.round(BORDER * ratio);
+    ctx.fillStyle = GRID_COLOR;
+    for (let i = 0; i <= size; i += every) {
+        ctx.fillRect(Math.round((i - x) * scale), 0, border, canvas.height);
+        ctx.fillRect(0, Math.round((i - y) * scale), canvas.width, border);
     }
+}
+
+// Changes the zoom and keeps the same cell under a point of the canvas, which is in
+// pixels of the screen. Never shows anything outside the grid.
+function zoom(factor, left, top) {
+    const scale = clamp(view.scale * factor, smallestScale(), MAX_STEP * ratio);
+    const x = view.x + left / view.scale - left / scale;
+    const y = view.y + top / view.scale - top / scale;
+    const hidden = size - (canvas.width - Math.round(BORDER * ratio)) / scale;
+    view.scale = scale;
+    view.x = clamp(x, 0, Math.max(0, hidden));
+    view.y = clamp(y, 0, Math.max(0, hidden));
+
+    $("zoom-text").textContent = `${Math.round((100 * scale) / smallestScale())}%`;
+    $("zoom-out").disabled = scale <= smallestScale();
+    $("zoom-in").disabled = scale >= MAX_STEP * ratio;
+}
+
+function zoomFromMiddle(factor) {
+    zoom(factor, canvas.width / 2, canvas.height / 2);
+    draw();
+}
+
+function move(left, top) {
+    view.x -= left / view.scale;
+    view.y -= top / view.scale;
+    zoom(1, 0, 0);
 }
 
 // Picks the size of the grid: as many squares as fit in the page, which is
@@ -46,21 +95,31 @@ function draw() {
 function measure() {
     const newStep = STEPS[$("grid-size").value];
     const newSize = Math.floor(($("board").clientWidth - BORDER) / newStep);
-    if (newStep === step && newSize === size) return false;
+    const newRatio = Math.max(1, devicePixelRatio);
+    if (newStep === step && newSize === size && newRatio === ratio) return false;
     step = newStep;
     size = newSize;
+    ratio = newRatio;
     return true;
 }
 
-function drawEmptyGrid() {
-    canvas.width = canvas.height = size * step + BORDER;
-    ctx.fillStyle = GRID_COLOR;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    shown = new Uint8Array(size * size).fill(255);
+// Makes everything as big as the grid, and shows all of it.
+function fit() {
+    const width = size * step + BORDER;
+    canvas.style.width = canvas.style.height = `${width}px`;
+    canvas.width = canvas.height = Math.round(width * ratio);
+    picture.width = picture.height = size;
+    image = pictureCtx.createImageData(size, size);
+    pixels = new Uint32Array(image.data.buffer);
+    view.scale = smallestScale();
+    zoom(1, 0, 0);
 
     const text = `${size} × ${size}`;
     $("grid-size-text").textContent = text;
     $("grid-size").ariaValueText = text;
+
+    $("gun").disabled = size < PATTERNS.gun.width;
+    if ($("gun").disabled && $("gun").checked) $("draw").checked = true;
 }
 
 // The game goes on in the middle of the new grid. If that one is smaller, the
@@ -79,7 +138,7 @@ function resize() {
     }
     engine.resize(size, size);
     engine.setCells(to);
-    drawEmptyGrid();
+    fit();
     draw();
 }
 
@@ -134,6 +193,8 @@ function frame(now) {
     // Frames stop while the tab is hidden. Don't catch up on all that time.
     due += (speed * Math.min(now - lastFrame, 100)) / 1000;
     lastFrame = now;
+    // Nor on the time that drawing takes: the game waits for it.
+    if (stroke) due = 0;
 
     const count = Math.floor(due);
     const done = run(count);
@@ -166,6 +227,18 @@ function pause() {
     $("play-pause").textContent = "Play";
     cancelAnimationFrame(animation);
     animation = null;
+}
+
+function tick() {
+    if (animation !== null) pause();
+    engine.tick();
+    draw();
+}
+
+function showLiveCells() {
+    const text = `${$("live-population").value}%`;
+    $("live-population-text").textContent = text;
+    $("live-population").ariaValueText = text;
 }
 
 function randomize() {
@@ -279,37 +352,152 @@ function onToggleClick(event) {
     inputs[(inputs.indexOf(input) + 1) % inputs.length].click();
 }
 
-function onCanvasClick(event) {
-    const box = canvas.getBoundingClientRect();
-    const column = Math.floor(((event.clientX - box.left) * canvas.width) / box.width / step);
-    const row = Math.floor(((event.clientY - box.top) * canvas.height) / box.height / step);
-    // The last pixel of the canvas is border, not a cell.
-    if (row < 0 || row >= size || column < 0 || column >= size) return;
+const PATTERNS = {
+    glider: { height: 3, width: 3 },
+    pulsar: { height: 13, width: 13 },
+    gun: { height: 9, width: 36 },
+};
 
-    const action = checked("action");
-    if (action === "toggle") {
-        engine.toggle(row, column);
-    } else {
-        engine.place(action, row, column);
-    }
+// Where an event is on the canvas, in pixels of the screen
+function positionOf(event) {
+    const box = canvas.getBoundingClientRect();
+    return {
+        left: ((event.clientX - box.left) * canvas.width) / box.width,
+        top: ((event.clientY - box.top) * canvas.height) / box.height,
+    };
+}
+
+function cellAt({ left, top }) {
+    return {
+        row: Math.floor(view.y + top / view.scale),
+        column: Math.floor(view.x + left / view.scale),
+    };
+}
+
+const isInside = ({ row, column }) => row >= 0 && row < size && column >= 0 && column < size;
+
+// Adds a pattern with its middle in the cell that was clicked, or as near as it
+// fits. In a grid that is too small, the rest is left out.
+function onClick(event) {
+    const pattern = PATTERNS[checked("action")];
+    const cell = cellAt(positionOf(event));
+    if (!pattern || !isInside(cell)) return;
+    const near = (position, length) => {
+        const before = Math.floor(length / 2);
+        return clamp(position, before, size - length + before);
+    };
+    engine.place(checked("action"), near(cell.row, pattern.height), near(cell.column, pattern.width));
     draw();
 }
 
-function reset() {
+// The fingers on the canvas, or the mouse while a button is down
+const pointers = new Map();
+let stroke = null; // What is being drawn: its color, the last cell, and all that changed
+let moving = false;
+
+// Colors the cells between the last one and this one: a fast pointer skips some.
+function drawTo(cell) {
+    const { color, last, changed } = stroke;
+    const rows = cell.row - last.row;
+    const columns = cell.column - last.column;
+    const steps = Math.max(Math.abs(rows), Math.abs(columns), 1);
+    const cells = engine.cells().slice();
+    for (let i = 0; i <= steps; i++) {
+        const row = last.row + Math.round((i * rows) / steps);
+        const column = last.column + Math.round((i * columns) / steps);
+        const index = row * size + column;
+        if (!isInside({ row, column }) || cells[index] === color) continue;
+        cells[index] = color;
+        changed.push({ row, column });
+        engine.toggle(row, column);
+    }
+    stroke.last = cell;
+    draw();
+}
+
+function onPointerDown(event) {
+    const isMiddleButton = event.pointerType === "mouse" && event.button === 1;
+    if (event.button !== 0 && !isMiddleButton) return;
+    if (isMiddleButton) event.preventDefault(); // Or some browsers start to scroll
+    canvas.setPointerCapture(event.pointerId);
+    const position = positionOf(event);
+    pointers.set(event.pointerId, position);
+
+    if (pointers.size > 1) {
+        // The first finger was not drawing after all.
+        for (const { row, column } of stroke?.changed ?? []) engine.toggle(row, column);
+        stroke = null;
+        moving = false;
+        draw();
+    } else if (isMiddleButton || checked("action") === "move") {
+        moving = true;
+    } else if (checked("action") === "draw") {
+        const cell = cellAt(position);
+        if (!isInside(cell)) return;
+        const color = 1 - engine.cells()[cell.row * size + cell.column];
+        stroke = { color, last: cell, changed: [] };
+        drawTo(cell);
+    }
+}
+
+// Two fingers move the grid with them, and zoom by how far apart they are.
+const middle = ([a, b]) => ({ left: (a.left + b.left) / 2, top: (a.top + b.top) / 2 });
+const distance = ([a, b]) => Math.hypot(a.left - b.left, a.top - b.top);
+
+function onPointerMove(event) {
+    const before = pointers.get(event.pointerId);
+    if (!before) return;
+    const position = positionOf(event);
+    const fingers = [...pointers.values()];
+    pointers.set(event.pointerId, position);
+
+    if (pointers.size === 2) {
+        const now = [...pointers.values()];
+        const from = middle(fingers);
+        const to = middle(now);
+        move(to.left - from.left, to.top - from.top);
+        zoom(distance(now) / Math.max(1, distance(fingers)), to.left, to.top);
+        draw();
+    } else if (moving) {
+        move(position.left - before.left, position.top - before.top);
+        draw();
+    } else if (stroke) {
+        drawTo(cellAt(position));
+    }
+}
+
+function onPointerEnd(event) {
+    pointers.delete(event.pointerId);
+    stroke = null;
+    moving = false;
+}
+
+// Pinching on a trackpad counts as turning the wheel with Ctrl. Without it, the
+// wheel scrolls the page as usual.
+function onWheel(event) {
+    if (!event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    const { left, top } = positionOf(event);
+    zoom(Math.exp(-clamp(event.deltaY, -30, 30) / 100), left, top);
+    draw();
+}
+
+function clear() {
     engine.setCells(new Uint8Array(size * size));
     draw();
 }
 
 async function start() {
     measure();
-    drawEmptyGrid();
+    fit();
 
     $("status").textContent = "Loading the game…";
     await switchEngine();
     if (!engine) {
-        $("status").textContent = "Could not load the game";
+        $("status").textContent = "Could not load the game. Reload the page to try again.";
         return;
     }
+    showLiveCells();
     randomize();
     setSpeed();
 
@@ -322,11 +510,19 @@ async function start() {
     for (const id of GO_OPTIONS) $(id).addEventListener("change", onGoOptionChange);
     $("hashlife").addEventListener("change", switchEngine);
     $("engine").addEventListener("click", onToggleClick);
-    canvas.addEventListener("click", onCanvasClick);
+    canvas.addEventListener("click", onClick);
+    canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("pointermove", onPointerMove);
+    canvas.addEventListener("pointerup", onPointerEnd);
+    canvas.addEventListener("pointercancel", onPointerEnd);
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    $("zoom-in").addEventListener("click", () => zoomFromMiddle(2));
+    $("zoom-out").addEventListener("click", () => zoomFromMiddle(1 / 2));
     $("play-pause").addEventListener("click", () => (animation === null ? play() : pause()));
-    $("reset").addEventListener("click", reset);
+    $("step").addEventListener("click", tick);
+    $("clear").addEventListener("click", clear);
     $("randomize").addEventListener("click", randomize);
-    $("live-population").addEventListener("change", randomize);
+    $("live-population").addEventListener("input", showLiveCells);
     $("speed").addEventListener("input", setSpeed);
     $("grid-size").addEventListener("input", resize);
     window.addEventListener("resize", resize);

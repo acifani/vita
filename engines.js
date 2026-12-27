@@ -11,7 +11,7 @@
 // `resize()` starts over with an empty grid, and keeps the rule.
 
 const RULES = { conway: 0, seeds: 1, daynight: 2 };
-const FIGURES = { glider: 0, pulsar: 1 };
+const FIGURES = { glider: 0, pulsar: 1, gun: 2 };
 
 // Paths are relative to this file, so they work from a subfolder and in tests.
 const load = (file, imports) =>
@@ -19,14 +19,14 @@ const load = (file, imports) =>
 
 // Each one takes a height and a width.
 export const loaders = {
-    go: goLoader("./vita.wasm?v=23c2ee53"),
-    "go-simd": goLoader("./vita-simd.wasm?v=23c2ee53"),
-    "go-unsafe": goLoader("./vita-unsafe.wasm?v=23c2ee53"),
-    "go-simd-unsafe": goLoader("./vita-simd-unsafe.wasm?v=23c2ee53"),
-    "go-hashlife": goLoader("./vita-hashlife.wasm?v=23c2ee53"),
-    "go-hashlife-unsafe": goLoader("./vita-hashlife-unsafe.wasm?v=23c2ee53"),
-    blood: bloodLoader("./vita-blood.wasm?v=23c2ee53"),
-    "blood-hashlife": bloodLoader("./vita-blood-hashlife.wasm?v=23c2ee53"),
+    go: goLoader("./vita.wasm?v=ccbe6434"),
+    "go-simd": goLoader("./vita-simd.wasm?v=ccbe6434"),
+    "go-unsafe": goLoader("./vita-unsafe.wasm?v=ccbe6434"),
+    "go-simd-unsafe": goLoader("./vita-simd-unsafe.wasm?v=ccbe6434"),
+    "go-hashlife": goLoader("./vita-hashlife.wasm?v=ccbe6434"),
+    "go-hashlife-unsafe": goLoader("./vita-hashlife-unsafe.wasm?v=ccbe6434"),
+    blood: bloodLoader("./vita-blood.wasm?v=ccbe6434"),
+    "blood-hashlife": bloodLoader("./vita-blood-hashlife.wasm?v=ccbe6434"),
 };
 
 function goLoader(file) {
