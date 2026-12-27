@@ -1,4 +1,4 @@
 Workspace {
-    members: ["blood/vita", "blood/vita/hashlife", "blood/web", "blood/web/hashlife"]
+    members: ["blood/vita", "blood/vita/hashlife", "blood/web", "blood/web/hashlife", "blood/web/zoom"]
     toolchain: "0.0.23"
 }

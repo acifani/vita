@@ -1,5 +1,6 @@
 import { drip } from "./drip.js";
 import { loaders } from "./engines.js";
+import { GIANT, IN_SIGHT, LONGEST_JUMP, MAX_DEPTH, PERIOD, loadZoom } from "./zoom.js";
 
 // Pixels from one square to the next, for each position of the grid size slider:
 // the smaller the squares, the bigger the grid. They all divide 704, so on a
@@ -7,7 +8,8 @@ import { loaders } from "./engines.js";
 const STEPS = [32, 22, 16, 11, 8, 4, 2, 1];
 const BORDER = 1;
 
-// The biggest that zooming in makes a square, and the smallest one with a border.
+// The biggest that zooming in makes a square, unless there is a game inside, and
+// the smallest one with a border.
 const MAX_STEP = 64;
 const MIN_BORDERED_STEP = 4;
 
@@ -40,43 +42,220 @@ let pixels; // The same memory as `image`, with one number per pixel
 
 // The part of the grid on the canvas: how many pixels of the screen a cell takes,
 // and the column and row at the top left corner, which can be in the middle of a cell.
+// Inside a cell of the grid these are about the last layer, see zoom.js.
 const view = { scale: 1, x: 0, y: 0 };
 
 const smallestScale = () => step * ratio;
 
-function draw() {
-    const cells = engine.cells();
+// The games inside the cells. They load when someone first zooms in.
+let inside = null;
+let loadingInside = null;
+let cellsBefore; // The grid one generation ago
+
+const depth = () => inside?.depth ?? 0;
+
+// Giant cells can only play Conway's rules, and for now only in Blood.
+const hasInside = () => checked("engine") === "blood" && checked("rules") === "conway";
+
+function loadInside() {
+    loadingInside ??= loadZoom(MAX_PICTURE).then((loaded) => {
+        inside = loaded;
+        zoomFromMiddle(1); // It may go further now
+    }).catch((error) => console.error("Could not load the games inside the cells", error));
+}
+
+function drawGrid(cells, x, y, scale) {
     for (let i = 0; i < cells.length; i++) pixels[i] = cells[i] ? ALIVE_PIXEL : DEAD_PIXEL;
     pictureCtx.putImageData(image, 0, 0);
-
-    const { scale, x, y } = view;
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(picture, -x * scale, -y * scale, size * scale, size * scale);
+}
 
-    // When cells are too small for borders, only the grid has one.
-    const every = scale >= MIN_BORDERED_STEP * ratio ? 1 : size;
+function drawBorders(every, x, y, scale) {
     const border = Math.round(BORDER * ratio);
     ctx.fillStyle = GRID_COLOR;
-    for (let i = 0; i <= size; i += every) {
+    for (let i = Math.floor(x / every) * every; (i - x) * scale < canvas.width; i += every) {
         ctx.fillRect(Math.round((i - x) * scale), 0, border, canvas.height);
+    }
+    for (let i = Math.floor(y / every) * every; (i - y) * scale < canvas.height; i += every) {
         ctx.fillRect(0, Math.round((i - y) * scale), canvas.width, border);
     }
 }
 
-// Changes the zoom and keeps the same cell under a point of the canvas, which is in
-// pixels of the screen. Never shows anything outside the grid.
-function zoom(factor, left, top) {
-    const scale = clamp(view.scale * factor, smallestScale(), MAX_STEP * ratio);
-    const x = view.x + left / view.scale - left / scale;
-    const y = view.y + top / view.scale - top / scale;
-    const hidden = size - (canvas.width - Math.round(BORDER * ratio)) / scale;
-    view.scale = scale;
-    view.x = clamp(x, 0, Math.max(0, hidden));
-    view.y = clamp(y, 0, Math.max(0, hidden));
+function draw() {
+    if (depth() > 0) return drawInside();
+    const { scale, x, y } = view;
+    drawGrid(engine.cells(), x, y, scale);
+    // When cells are too small for borders, only the grid has one.
+    drawBorders(scale >= MIN_BORDERED_STEP * ratio ? 1 : size, x, y, scale);
+}
 
-    $("zoom-text").textContent = `${Math.round((100 * scale) / smallestScale())}%`;
-    $("zoom-out").disabled = scale <= smallestScale();
-    $("zoom-in").disabled = scale >= MAX_STEP * ratio;
+// A part of a layer, before it is enlarged. Each side has at most MAX_PICTURE pixels.
+const MAX_PICTURE = 1024;
+const part = document.createElement("canvas");
+part.width = part.height = MAX_PICTURE;
+const partCtx = part.getContext("2d");
+
+// `up` is 0 for the last layer, and 1 for the one above it.
+function drawLayer(up, x, y, scale) {
+    // When cells are smaller than a pixel, each pixel is for 2^shrink of them.
+    const smallest = Math.max(1, canvas.width / (MAX_PICTURE - 2));
+    const shrink = Math.max(0, Math.ceil(Math.log2(smallest / scale)));
+    const cells = 2 ** shrink;
+    const pixel = scale * cells;
+    const side = Math.ceil(canvas.width / pixel) + 1;
+    const row = Math.floor(y / cells);
+    const column = Math.floor(x / cells);
+    const bytes = inside.draw(side, row, column, shrink, up, ALIVE_PIXEL & 0xffffff);
+    partCtx.putImageData(new ImageData(bytes, side), 0, 0);
+    ctx.imageSmoothingEnabled = shrink > 0;
+    ctx.drawImage(
+        part, 0, 0, side, side,
+        (column * cells - x) * scale, (row * cells - y) * scale, side * pixel, side * pixel,
+    );
+}
+
+let nextDraw = null;
+
+// Each cell of the layer above starts as a plain square, and then fades into the
+// game inside it.
+function drawInside() {
+    const isDone = inside.prepare(PREPARE_LIMIT);
+    if (!isDone && animation === null) nextDraw ??= requestAnimationFrame(() => {
+        nextDraw = null;
+        draw();
+    });
+
+    const { scale, x, y } = view;
+    const giant = scale * GIANT;
+    const doublings = Math.log2((giant * IN_SIGHT) / canvas.width);
+    const fade = inside.isReady() ? clamp(doublings / 1.2, 0, 1) : 0;
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (fade < 1) {
+        ctx.globalAlpha = 1 - fade;
+        const { row, column } = inside.placeOf(depth() - 1);
+        const left = column + x / GIANT;
+        const top = row + y / GIANT;
+        if (depth() > 1) drawLayer(1, left, top, giant);
+        else drawGrid(inside.isEarly() ? cellsBefore : engine.cells(), left, top, giant);
+        drawBorders(1, left, top, giant);
+    }
+    if (fade > 0) {
+        ctx.globalAlpha = fade;
+        drawLayer(0, x, y, scale);
+        if (scale >= MIN_BORDERED_STEP * ratio) drawBorders(1, x, y, scale);
+    }
+    ctx.globalAlpha = 1;
+}
+
+// Gives the grid to the layers inside, as if it had always been like this.
+function shareGrid() {
+    cellsBefore = engine.cells().slice();
+    inside.setGrid(cellsBefore, cellsBefore, size);
+}
+
+// Moves the grid on by one generation, for the layers inside.
+function tickGrid() {
+    cellsBefore = engine.cells().slice();
+    engine.tick();
+    inside.setGrid(engine.cells(), cellsBefore, size);
+}
+
+// Call it when the grid changes in any other way than by playing.
+function onGridChange() {
+    if (depth() > 0) {
+        shareGrid();
+        inside.restart();
+    }
+    draw();
+}
+
+function enter() {
+    const row = Math.floor(view.y + canvas.height / 2 / view.scale);
+    const column = Math.floor(view.x + canvas.width / 2 / view.scale);
+    if (depth() === 0) shareGrid();
+    inside.enter(row, column);
+    view.y = (view.y - row) * GIANT;
+    view.x = (view.x - column) * GIANT;
+    view.scale /= GIANT;
+}
+
+function leave() {
+    const { row, column } = inside.placeOf(depth() - 1);
+    inside.leave();
+    view.y = row + view.y / GIANT;
+    view.x = column + view.x / GIANT;
+    view.scale *= GIANT;
+}
+
+// Never shows anything outside the grid. Far from its edges the distances are not
+// exact, but then they don't matter.
+function stayInGrid() {
+    const start = { row: 0, column: 0 };
+    const end = { row: size, column: size };
+    for (let layer = 0; layer < depth(); layer++) {
+        const place = inside.placeOf(layer);
+        for (const axis of ["row", "column"]) {
+            start[axis] = (start[axis] - place[axis]) * GIANT;
+            end[axis] = (end[axis] - place[axis]) * GIANT;
+        }
+    }
+    const shown = (canvas.width - Math.round(BORDER * ratio)) / view.scale;
+    view.x = Math.max(start.column, Math.min(end.column - shown, view.x));
+    view.y = Math.max(start.row, Math.min(end.row - shown, view.y));
+}
+
+// Keeps the middle of the canvas in the giant cell that we look into.
+function followMiddle() {
+    const half = canvas.width / 2 / view.scale;
+    const rows = Math.floor((view.y + half) / GIANT);
+    const columns = Math.floor((view.x + half) / GIANT);
+    inside.move(rows, columns, Math.min(IN_SIGHT / 2, Math.ceil(half / GIANT)));
+    view.y -= rows * GIANT;
+    view.x -= columns * GIANT;
+}
+
+// Changes the zoom and keeps the same cell under a point of the canvas, which is in
+// pixels of the screen.
+function zoom(factor, left, top) {
+    if (!hasInside()) while (depth() > 0) leave();
+    const canEnter = () => inside && hasInside() && depth() < MAX_DEPTH;
+    const smallest = depth() > 0 ? 0 : smallestScale();
+    const biggest = canEnter() ? Infinity : MAX_STEP * ratio;
+    const scale = clamp(view.scale * factor, smallest, biggest);
+    view.x += left / view.scale - left / scale;
+    view.y += top / view.scale - top / scale;
+    view.scale = scale;
+
+    const enough = canvas.width / IN_SIGHT;
+    while (depth() > 0 && view.scale * GIANT < enough) leave();
+    if (depth() === 0) view.scale = Math.max(view.scale, smallestScale());
+    stayInGrid();
+    while (canEnter() && view.scale >= enough && (depth() > 0 || view.scale > smallestScale())) {
+        enter();
+    }
+    if (depth() > 0) followMiddle();
+
+    const isWhole = depth() === 0 && view.scale <= smallestScale();
+    if (!isWhole && hasInside()) loadInside();
+    $("zoom-text").textContent = describeZoom((view.scale / smallestScale()) * GIANT ** depth());
+    $("zoom-out").disabled = $("zoom-all").disabled = isWhole;
+    $("zoom-in").disabled = view.scale >= biggest;
+    canvas.classList.toggle("inside", depth() > 0);
+}
+
+function describeZoom(times) {
+    if (times < 10) return `${Math.round(100 * times)}%`;
+    if (times < 1e6) return `${Math.round(times).toLocaleString("en")}×`;
+    const power = String(Math.floor(Math.log10(times)));
+    return `10${power.replace(/\d/g, (digit) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[digit])}×`;
+}
+
+function showAll() {
+    while (depth() > 0) leave();
+    view.scale = smallestScale();
+    zoom(1, 0, 0);
 }
 
 function zoomFromMiddle(factor) {
@@ -111,8 +290,7 @@ function fit() {
     picture.width = picture.height = size;
     image = pictureCtx.createImageData(size, size);
     pixels = new Uint32Array(image.data.buffer);
-    view.scale = smallestScale();
-    zoom(1, 0, 0);
+    showAll();
 
     const text = `${size} × ${size}`;
     $("grid-size-text").textContent = text;
@@ -155,6 +333,9 @@ const TIME_LIMIT = 12;
 // a multiple of 16.
 const BATCH = 16;
 
+// How long to work on the layers inside before each frame, in milliseconds
+const PREPARE_LIMIT = 6;
+
 let animation = null;
 let speed;
 let due; // Generations to run, with the fraction left over from the last frame
@@ -185,22 +366,55 @@ function run(count) {
     return done + rest;
 }
 
+// The same for the last layer inside.
+function runInside(count) {
+    if (!inside.isReady()) return 0;
+    const end = performance.now() + TIME_LIMIT;
+    let done = 0;
+    while (done < count && performance.now() < end) {
+        const batch = Math.min(LONGEST_JUMP, count - done);
+        inside.advance(batch, tickGrid);
+        done += batch;
+    }
+    return done;
+}
+
+// Generations that a layer plays while the grid would play one. The smaller its
+// cells look, the more it takes to see anything move.
+const paceOf = (width) => clamp((8 / width) ** 1.19, 1, 512);
+
+// How much faster than the speed slider to play. Cells that look big slow down, so
+// that on the way into one there is no sudden change.
+function pace() {
+    if (!inside || !hasInside()) return 1;
+    const width = view.scale / ratio;
+    const calm = depth() > 0 ? 20 : Math.max(20, step);
+    if (width <= calm) return depth() > 0 ? paceOf(width) : 1;
+    const biggest = Math.max(canvas.width / ratio / IN_SIGHT, calm + 1);
+    const slowest = paceOf(biggest / GIANT) / PERIOD;
+    return slowest ** (Math.log(width / calm) / Math.log(biggest / calm));
+}
+
 // The screen shows only the last generation of each frame, so the game can go
 // faster than the screen.
 function frame(now) {
     animation = requestAnimationFrame(frame);
 
     // Frames stop while the tab is hidden. Don't catch up on all that time.
-    due += (speed * Math.min(now - lastFrame, 100)) / 1000;
+    const rate = speed * pace();
+    due += (rate * Math.min(now - lastFrame, 100)) / 1000;
     lastFrame = now;
     // Nor on the time that drawing takes: the game waits for it.
     if (stroke) due = 0;
 
-    const count = Math.floor(due);
-    const done = run(count);
+    // Inside, powers of two are faster.
+    const isInside = depth() > 0;
+    const unit = isInside ? 2 ** Math.floor(Math.log2(clamp(rate / 60, 1, LONGEST_JUMP))) : 1;
+    const count = Math.floor(due / unit) * unit;
+    const done = isInside ? runInside(count) : run(count);
     // Forget what did not fit, or it would pile up.
     due = done < count ? 0 : due - count;
-    if (done > 0) draw();
+    if (done > 0 || isInside) draw();
 
     ticks += done;
     if (now - lastCount >= 1000) {
@@ -231,7 +445,8 @@ function pause() {
 
 function tick() {
     if (animation !== null) pause();
-    engine.tick();
+    if (depth() > 0) runInside(1);
+    else engine.tick();
     draw();
 }
 
@@ -243,7 +458,7 @@ function showLiveCells() {
 
 function randomize() {
     engine.randomize(Number($("live-population").value));
-    draw();
+    onGridChange();
 }
 
 const GO_OPTIONS = ["simd", "unsafe"];
@@ -317,6 +532,7 @@ async function switchEngine() {
         if (engine) next.setCells(engine.cells());
         next.setRule(checked("rules"));
         engine = next;
+        zoomFromMiddle(1); // Not every engine has games inside the cells
     }
     $("status").textContent = `Running in ${describeEngine()}${problem}`;
     problem = "";
@@ -374,14 +590,14 @@ function cellAt({ left, top }) {
     };
 }
 
-const isInside = ({ row, column }) => row >= 0 && row < size && column >= 0 && column < size;
+const isInGrid = ({ row, column }) => row >= 0 && row < size && column >= 0 && column < size;
 
 // Adds a pattern with its middle in the cell that was clicked, or as near as it
 // fits. In a grid that is too small, the rest is left out.
 function onClick(event) {
     const pattern = PATTERNS[checked("action")];
     const cell = cellAt(positionOf(event));
-    if (!pattern || !isInside(cell)) return;
+    if (!pattern || !isInGrid(cell) || depth() > 0) return;
     const near = (position, length) => {
         const before = Math.floor(length / 2);
         return clamp(position, before, size - length + before);
@@ -406,7 +622,7 @@ function drawTo(cell) {
         const row = last.row + Math.round((i * rows) / steps);
         const column = last.column + Math.round((i * columns) / steps);
         const index = row * size + column;
-        if (!isInside({ row, column }) || cells[index] === color) continue;
+        if (!isInGrid({ row, column }) || cells[index] === color) continue;
         cells[index] = color;
         changed.push({ row, column });
         engine.toggle(row, column);
@@ -429,11 +645,12 @@ function onPointerDown(event) {
         stroke = null;
         moving = false;
         draw();
-    } else if (isMiddleButton || checked("action") === "move") {
+    } else if (isMiddleButton || checked("action") === "move" || depth() > 0) {
+        // Only the grid itself can change. The games inside follow it.
         moving = true;
     } else if (checked("action") === "draw") {
         const cell = cellAt(position);
-        if (!isInside(cell)) return;
+        if (!isInGrid(cell)) return;
         const color = 1 - engine.cells()[cell.row * size + cell.column];
         stroke = { color, last: cell, changed: [] };
         drawTo(cell);
@@ -484,7 +701,7 @@ function onWheel(event) {
 
 function clear() {
     engine.setCells(new Uint8Array(size * size));
-    draw();
+    onGridChange();
 }
 
 async function start() {
@@ -505,7 +722,10 @@ async function start() {
         input.addEventListener("change", onEngineChange);
     }
     for (const input of document.querySelectorAll('input[name="rules"]')) {
-        input.addEventListener("change", () => engine.setRule(checked("rules")));
+        input.addEventListener("change", () => {
+            engine.setRule(checked("rules"));
+            zoomFromMiddle(1);
+        });
     }
     for (const id of GO_OPTIONS) $(id).addEventListener("change", onGoOptionChange);
     $("hashlife").addEventListener("change", switchEngine);
@@ -518,6 +738,10 @@ async function start() {
     canvas.addEventListener("wheel", onWheel, { passive: false });
     $("zoom-in").addEventListener("click", () => zoomFromMiddle(2));
     $("zoom-out").addEventListener("click", () => zoomFromMiddle(1 / 2));
+    $("zoom-all").addEventListener("click", () => {
+        showAll();
+        draw();
+    });
     $("play-pause").addEventListener("click", () => (animation === null ? play() : pause()));
     $("step").addEventListener("click", tick);
     $("clear").addEventListener("click", clear);

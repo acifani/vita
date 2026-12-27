@@ -47,7 +47,7 @@ pub fn advance(
         }
         let step = std.num.min(memory[STEP], longest_step(left))
         let used = memory[USED]
-        let next = jump(mut memory, tree, grid.level, step)
+        let next = jump(mut memory, tree, memory[ROOT], grid.level, step)
         if next == NONE {
             // Forget everything but the grid, and try again. If it was all forgotten already, the
             // jump is too long, or the memory too small even for a short one.
@@ -85,9 +85,9 @@ priv fn longest_step(count: u64) -> u32 {
     step
 }
 
-/// The grid after 2^step generations, or `NONE` if it doesn't fit.
-priv fn jump(mut memory: [u32], tree: Tree, grid_level: u32, step: u32) -> u32 {
-    let root = memory[ROOT]
+/// A grid after 2^step generations, or `NONE` if it doesn't fit.
+priv fn jump(mut memory: [u32], tree: Tree, grid: u32, grid_level: u32, step: u32) -> u32 {
+    let root = grid
     let level = grid_level
     // The result of a node is its middle, so the grid needs walls around it, and more of them for
     // a longer jump.

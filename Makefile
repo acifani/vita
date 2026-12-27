@@ -12,7 +12,7 @@ test_blood:
 	blood test && blood test --seeds 300
 
 test_engines: build
-	node --test test/engines.test.mjs
+	node --test test/*.test.mjs
 
 # The Go engine is built in every combination of two choices.
 # Nothing here prints anything, so panics just stop the game.
@@ -52,6 +52,7 @@ build_go: test_go
 build_blood: test_blood
 	blood build vita.web --emit cdylib --target wasm32-unknown-unknown -o ./public/vita-blood.wasm
 	blood build vita.web.hashlife --emit cdylib --target wasm32-unknown-unknown -o ./public/vita-blood-hashlife.wasm
+	blood build vita.web.zoom --emit cdylib --target wasm32-unknown-unknown -o ./public/vita-blood-zoom.wasm
 
 copy_wasm_exec:
 	cp "`tinygo env TINYGOROOT`/targets/wasm_exec.js" ./public/

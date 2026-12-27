@@ -1,0 +1,607 @@
+namespace vita.hashlife
+
+// Games inside the cells of a grid. Each cell turns out to be a giant cell: a pattern of 2048 x
+// 2048 cells that plays Life with its neighbors, and takes `PERIOD` generations for one of theirs.
+// The cells of that pattern are giant cells too, and so on.
+//
+// A layer is the games inside the cells of the one above. The grid is layer 0, and belongs to the
+// caller, which can play it with any engine. Only a patch of each layer exists: 16 x 16 giant cells
+// around the one that we look into. Their state comes from the cells above, so a patch can start
+// again anywhere, at any time.
+//
+// This is for the website, see docs/zoom.md. It is here because it needs the private functions of
+// this package, so its names can still change.
+
+/// How many generations a giant cell takes for one of its own.
+pub const PERIOD: u32 = 35328
+
+priv const GIANT_LEVEL: u32 = 11
+priv const GIANT_SIDE: i64 = 2048
+priv const PATCH_LEVEL: u32 = 15
+priv const PATCH_SIDE: i64 = 16
+/// Giant cells next to the edge of a patch can go wrong, because their neighbors are missing.
+priv const MARGIN: i64 = 3
+/// At the start of a period, giant cells still show the generation before. By now they are done
+/// changing.
+priv const CALM: u32 = 8192
+/// By now, half of the change is visible.
+priv const CHANGED: u32 = 6144
+/// The longest jump, as a power of two. It is also how much work `zoom_prepare` does at once.
+priv const LONGEST: u32 = 11
+
+// `layers` starts with the number of layers, how many giant cells are in sight on each side of the
+// middle one, and the giant cells that patches are made of: nine that are off, for the corners, the
+// edges and the middle of a patch, and one that is on.
+priv const DEPTH: u64 = 0
+priv const REACH: u64 = 1
+priv const TILES: u64 = 2
+priv const TILE_COUNT: u64 = 10
+priv const ON: u64 = 9
+/// Each layer is 2048 times smaller, so this is more than 10^200 times in all.
+priv const MAX_DEPTH: u64 = 64
+priv const FIRST: u64 = 16
+
+// The words of a layer. Places can be negative, as an i32.
+priv const LAYER_WORDS: u64 = 16
+/// The cell above that we look into: its place in the giant cell that we look into up there.
+priv const ROW: u64 = 0
+priv const COL: u64 = 1
+/// Where that is in the patch.
+priv const AT_ROW: u64 = 2
+priv const AT_COL: u64 = 3
+/// Generations since the layer above last moved on.
+priv const PHASE: u64 = 4
+/// The patch, or `NONE` if it isn't ready.
+priv const PATCH: u64 = 5
+/// The same one generation ago, or `NONE` if we don't know.
+priv const PREVIOUS: u64 = 6
+/// 1 if the patch comes from cells that have moved on, so its edges are getting worse.
+priv const STALE: u64 = 7
+/// The patch that will replace this one, or `NONE`.
+priv const NEW: u64 = 8
+priv const NEW_AT_ROW: u64 = 9
+priv const NEW_AT_COL: u64 = 10
+/// How many generations it has done, and how many more than `PHASE` it has to do.
+priv const NEW_DONE: u64 = 11
+priv const NEW_EXTRA: u64 = 12
+
+/// After the layers: the number of live cells of each node plus one, or 0 if not counted yet.
+priv const COUNTS: u64 = FIRST + MAX_DEPTH * LAYER_WORDS
+
+/// The length of `layers` for a number of nodes. The other memory is `memory_len` long.
+pub fn zoom_layers_len(nodes: u64) -> u64 { COUNTS + nodes }
+
+/// Gets both memories ready. `tiles` has the giant cells: how many leaves and squares there are, the
+/// numbers of the ten nodes in `TILES`, and then four numbers for each leaf and square.
+pub fn zoom_start(mut memory: [u32], mut layers: [u32], tiles: [u16]) {
+    let tree = tree_for(memory.len(), vita.CONWAY)
+    forget(mut memory, tree)
+    std.slice.fill(mut layers, 0)
+
+    let leaves = tiles[0].to_u64()
+    let total = leaves + tiles[1].to_u64()
+    let nodes = Vec.with_capacity<u32>(total)
+    for i in 0..total {
+        let at = 2 + TILE_COUNT + 4 * i
+        let id = if i < leaves {
+            let alive = tiles[at].to_u64()
+                | (tiles[at + 1].to_u64() << 16)
+                | (tiles[at + 2].to_u64() << 32)
+                | (tiles[at + 3].to_u64() << 48)
+            leaf(mut memory, tree, alive, std.u64.MAX)
+        } else {
+            join(
+                mut memory, tree,
+                nodes[tiles[at].to_u64()],
+                nodes[tiles[at + 1].to_u64()],
+                nodes[tiles[at + 2].to_u64()],
+                nodes[tiles[at + 3].to_u64()],
+            )
+        }
+        nodes.push(id)
+    }
+    for i in 0..TILE_COUNT { layers[TILES + i] = nodes[tiles[2 + i].to_u64()] }
+}
+
+/// Adds a layer: the games inside the cells around one of the last layer. Its place is the one in
+/// the giant cell that we look into there, or in the grid.
+pub fn zoom_enter(mut layers: [u32], row: u32, col: u32) {
+    let depth = layers[DEPTH].to_u64()
+    assert depth < MAX_DEPTH
+    let at = FIRST + depth * LAYER_WORDS
+    std.slice.fill(mut layers[at..at + LAYER_WORDS], 0)
+    layers[at + ROW] = row
+    layers[at + COL] = col
+    layers[at + PHASE] = CALM
+    layers[DEPTH] = layers[DEPTH] + 1
+}
+
+/// Removes the last layer.
+pub fn zoom_leave(mut layers: [u32]) { layers[DEPTH] = layers[DEPTH] - 1 }
+
+/// Looks into another giant cell of the last layer, that many further down and to the right. The
+/// caller has to stay inside the grid. `reach` is how many are in sight on each side, up to 4.
+pub fn zoom_move(mut layers: [u32], rows: i32, cols: i32, reach: u32) {
+    layers[REACH] = reach
+    let down = rows.to_i64()
+    let right = cols.to_i64()
+    let k = layers[DEPTH].to_u64()
+    while k > 0 && (down != 0 || right != 0) {
+        k -= 1
+        let at = FIRST + k * LAYER_WORDS
+        add(mut layers, at + AT_ROW, down)
+        add(mut layers, at + AT_COL, right)
+        add(mut layers, at + NEW_AT_ROW, down)
+        add(mut layers, at + NEW_AT_COL, right)
+        add(mut layers, at + ROW, down)
+        add(mut layers, at + COL, right)
+        if k > 0 {
+            // The cell can be in the next giant cell of the layer above. Shifting rounds down.
+            down = place(layers, at + ROW) >> GIANT_LEVEL.to_i64()
+            right = place(layers, at + COL) >> GIANT_LEVEL.to_i64()
+            add(mut layers, at + ROW, -(down * GIANT_SIDE))
+            add(mut layers, at + COL, -(right * GIANT_SIDE))
+        }
+    }
+}
+
+priv fn place(layers: [u32], at: u64) -> i64 { layers[at].to_i32().to_i64() }
+
+priv fn add(mut layers: [u32], at: u64, change: i64) {
+    layers[at] = (place(layers, at) + change).to_u32()
+}
+
+/// Whether the last layer can be drawn and moved on.
+pub fn zoom_is_ready(layers: [u32]) -> bool {
+    let depth = layers[DEPTH].to_u64()
+    depth > 0 && layers[FIRST + (depth - 1) * LAYER_WORDS + PATCH] != NONE
+}
+
+/// Whether the giant cells of the last layer still show the generation before.
+pub fn zoom_is_early(layers: [u32]) -> bool {
+    layers[FIRST + (layers[DEPTH].to_u64() - 1) * LAYER_WORDS + PHASE] < CHANGED
+}
+
+/// Makes every layer again, in the same place. Call it when the grid changes in any other way than
+/// by playing.
+pub fn zoom_restart(mut layers: [u32]) {
+    for k in 0..layers[DEPTH].to_u64() {
+        let at = FIRST + k * LAYER_WORDS
+        layers[at + PHASE] = CALM
+        layers[at + PATCH] = NONE
+        layers[at + PREVIOUS] = NONE
+        layers[at + STALE] = 0
+        layers[at + NEW] = NONE
+    }
+}
+
+/// The cell that we look into to see a layer, which is a row and a column of the giant cell that we
+/// look into in the layer above, or of the grid. The first layer is 0.
+pub fn zoom_row(layers: [u32], layer: u32) -> u32 {
+    layers[FIRST + layer.to_u64() * LAYER_WORDS + ROW]
+}
+
+pub fn zoom_col(layers: [u32], layer: u32) -> u32 {
+    layers[FIRST + layer.to_u64() * LAYER_WORDS + COL]
+}
+
+/// Makes the patches that are missing, and new ones where the view got too close to an edge. Each
+/// call does one step. `now` and `before` are the grid, and the grid one generation ago.
+///
+/// Returns 1 if there may be more to do, 0 if not, and 2 if the memory is too small.
+pub fn zoom_prepare(
+    mut memory: [u32],
+    mut layers: [u32],
+    now: [u8],
+    before: [u8],
+    width: u64,
+) -> u32 {
+    let depth = layers[DEPTH].to_u64()
+    for k in 0..depth {
+        let at = FIRST + k * LAYER_WORDS
+        let reach = if k + 1 == depth { layers[REACH].to_i64() } else { 1 }
+        if layers[at + NEW] != NONE && !is_centered(layers, at + NEW_AT_ROW, reach) {
+            layers[at + NEW] = NONE
+        }
+
+        if layers[at + NEW] == NONE {
+            let phase = layers[at + PHASE]
+            let is_missing = layers[at + PATCH] == NONE
+            let is_off = !is_centered(layers, at + AT_ROW, reach)
+            let is_old = layers[at + STALE] == 1 && phase >= CALM
+            if is_missing || is_off || is_old {
+                // Early in a period, giant cells still have to go through their last change, so they
+                // start from the cells above as they were before it.
+                let is_early = phase < CALM
+                let known = if k == 0 {
+                    true
+                } else if is_early {
+                    layers[at - LAYER_WORDS + PREVIOUS] != NONE
+                } else {
+                    layers[at - LAYER_WORDS + PATCH] != NONE
+                }
+                if known {
+                    let grid = if is_early { before } else { now }
+                    let cells = cells_above(memory, layers, k, is_early, grid, width)
+                    if !start_patch(mut memory, mut layers, at + NEW, cells) { return 2 }
+                    layers[at + NEW_AT_ROW] = (PATCH_SIDE / 2).to_u32()
+                    layers[at + NEW_AT_COL] = (PATCH_SIDE / 2).to_u32()
+                    layers[at + NEW_DONE] = 0
+                    layers[at + NEW_EXTRA] = if is_early { PERIOD } else { 0 }
+                    return 1
+                }
+            }
+        }
+
+        if layers[at + NEW] != NONE {
+            let left = layers[at + NEW_EXTRA] + layers[at + PHASE] - layers[at + NEW_DONE]
+            if left > 0 {
+                let step = std.num.min(LONGEST, longest_step(left.to_u64()))
+                if !jump_patch(mut memory, mut layers, at + NEW, step) { return 2 }
+                layers[at + NEW_DONE] = layers[at + NEW_DONE] + (1u32 << step)
+            } else {
+                layers[at + PATCH] = layers[at + NEW]
+                layers[at + AT_ROW] = layers[at + NEW_AT_ROW]
+                layers[at + AT_COL] = layers[at + NEW_AT_COL]
+                layers[at + PREVIOUS] = NONE
+                layers[at + STALE] = 0
+                layers[at + NEW] = NONE
+            }
+            return 1
+        }
+    }
+    0
+}
+
+/// Whether everything in sight is far enough from the edges of a patch. `at` is the word with the
+/// row of the giant cell that we look into, and the column comes after it.
+priv fn is_centered(layers: [u32], at: u64, reach: i64) -> bool {
+    let row = place(layers, at)
+    let col = place(layers, at + 1)
+    let last = PATCH_SIDE - MARGIN - 1
+    std.num.min(row, col) - reach >= MARGIN && std.num.max(row, col) + reach <= last
+}
+
+/// The cells that a patch of layer `k` + 1 is made from: those of layer `k` around the one that we
+/// look into, now or one generation ago.
+priv fn cells_above(
+    memory: [u32],
+    layers: [u32],
+    k: u64,
+    is_previous: bool,
+    grid: [u8],
+    width: u64,
+) -> [u8; 256] {
+    let cells: [u8; 256] = [0; 256]
+    let at = FIRST + k * LAYER_WORDS
+    let top = place(layers, at + ROW) - PATCH_SIDE / 2
+    let left = place(layers, at + COL) - PATCH_SIDE / 2
+    for i in 0u64..256 {
+        let row = top + i.to_i64() / PATCH_SIDE
+        let col = left + i.to_i64() % PATCH_SIDE
+        cells[i] = if k > 0 {
+            let up = at - LAYER_WORDS
+            let patch = layers[up + if is_previous { PREVIOUS } else { PATCH }]
+            let r = place(layers, up + AT_ROW) * GIANT_SIDE + row
+            let c = place(layers, up + AT_COL) * GIANT_SIDE + col
+            cell_at(memory, patch, r, c)
+        } else if row >= 0
+            && col >= 0
+            && col < width.to_i64()
+            && row * width.to_i64() < grid.len().to_i64() {
+            grid[row.to_u64() * width + col.to_u64()]
+        } else {
+            0
+        }
+    }
+    cells
+}
+
+/// One cell of a patch, or 0 outside of it.
+priv fn cell_at(memory: [u32], patch: u32, row: i64, col: i64) -> u8 {
+    let size = PATCH_SIDE * GIANT_SIDE
+    if row < 0 || col < 0 || row >= size || col >= size { return 0 }
+    let r = row.to_u64()
+    let c = col.to_u64()
+    let id = patch
+    let level = PATCH_LEVEL
+    while level > LEAF_LEVEL {
+        level -= 1
+        let shift = level.to_u64()
+        id = field(memory, id, ((r >> shift) & 1) * 2 + ((c >> shift) & 1))
+    }
+    ((alive_bits(memory, id) >> ((r & 7) * 8 + (c & 7))) & 1).to_u8()
+}
+
+/// Puts a new patch in a word of `layers`, with a giant cell for each of the cells. Those at the
+/// edge are always off. Returns whether it fits in memory.
+priv fn start_patch(mut memory: [u32], mut layers: [u32], at: u64, cells: [u8]) -> bool {
+    let tree = tree_for(memory.len(), vita.CONWAY)
+    layers[at] = tile_patch(mut memory, tree, layers, cells, 0, 0, PATCH_LEVEL)
+    if layers[at] == NONE {
+        sweep(mut memory, tree, mut layers)
+        layers[at] = tile_patch(mut memory, tree, layers, cells, 0, 0, PATCH_LEVEL)
+    }
+    layers[at] != NONE
+}
+
+priv fn tile_patch(
+    mut memory: [u32],
+    tree: Tree,
+    layers: [u32],
+    cells: [u8],
+    row: u64,
+    col: u64,
+    level: u32,
+) -> u32 {
+    if level > GIANT_LEVEL {
+        let half = side(level - 1 - GIANT_LEVEL)
+        let nw = tile_patch(mut memory, tree, layers, cells, row, col, level - 1)
+        let ne = tile_patch(mut memory, tree, layers, cells, row, col + half, level - 1)
+        let sw = tile_patch(mut memory, tree, layers, cells, row + half, col, level - 1)
+        let se = tile_patch(mut memory, tree, layers, cells, row + half, col + half, level - 1)
+        return join(mut memory, tree, nw, ne, sw, se)
+    }
+    let tile = 3 * band(row) + band(col)
+    let is_middle = tile == 4
+    layers[TILES + if is_middle && cells[row * 16 + col] == vita.ALIVE { ON } else { tile }]
+}
+
+/// 0 for the first row or column of a patch, 2 for the last one, and 1 for the others.
+priv fn band(i: u64) -> u64 { if i == 0 { 0 } else if i == 15 { 2 } else { 1 } }
+
+/// Moves the patch in a word of `layers` on by 2^step generations. Returns whether it fits in
+/// memory.
+priv fn jump_patch(mut memory: [u32], mut layers: [u32], at: u64, step: u32) -> bool {
+    let tree = tree_for(memory.len(), vita.CONWAY)
+    let next = jump(mut memory, tree, layers[at], PATCH_LEVEL, step)
+    if next == NONE {
+        sweep(mut memory, tree, mut layers)
+        next = jump(mut memory, tree, layers[at], PATCH_LEVEL, step)
+        if next == NONE { return false }
+    }
+    layers[at] = next
+    true
+}
+
+/// Moves the last layer on, which has to be ready. The ones above follow, one generation per
+/// `PERIOD`.
+///
+/// If the grid has to move on too, it stops there and returns how many generations are left, plus
+/// `GRID_IS_DUE`. Otherwise it returns 0, or `TOO_SMALL` if the memory is.
+pub fn zoom_advance(mut memory: [u32], mut layers: [u32], count: u32) -> u32 {
+    let last = layers[DEPTH].to_u64() - 1
+    let at = FIRST + last * LAYER_WORDS
+    let left = count
+    while left > 0 {
+        let until_next = PERIOD - layers[at + PHASE]
+        let step = longest_step(std.num.min(left, until_next).to_u64())
+        layers[at + PREVIOUS] = if step == 0 { layers[at + PATCH] } else { NONE }
+        if !jump_patch(mut memory, mut layers, at + PATCH, std.num.min(step, LONGEST)) {
+            return TOO_SMALL
+        }
+        let done = 1u32 << std.num.min(step, LONGEST)
+        left -= done
+        layers[at + PHASE] = layers[at + PHASE] + done
+
+        let k = last
+        while layers[FIRST + k * LAYER_WORDS + PHASE] == PERIOD {
+            let ended = FIRST + k * LAYER_WORDS
+            layers[ended + PHASE] = 0
+            layers[ended + STALE] = 1
+            layers[ended + NEW_EXTRA] = layers[ended + NEW_EXTRA] + PERIOD
+            if k == 0 { return left | GRID_IS_DUE }
+            k -= 1
+            let up = FIRST + k * LAYER_WORDS
+            layers[up + PREVIOUS] = layers[up + PATCH]
+            if !jump_patch(mut memory, mut layers, up + PATCH, 0) { return TOO_SMALL }
+            layers[up + PHASE] = layers[up + PHASE] + 1
+        }
+    }
+    0
+}
+
+pub const GRID_IS_DUE: u32 = 0x80000000
+pub const TOO_SMALL: u32 = 0xffffffff
+
+/// Makes room: forgets every node that no patch or tile needs, and all the results. The others get
+/// new numbers, in the same order.
+priv fn sweep(mut memory: [u32], tree: Tree, mut layers: [u32]) {
+    // The table of squares has to be filled again anyway. Until then it says which nodes to keep,
+    // and then their new numbers.
+    std.slice.fill(mut memory[tree.squares..], 0)
+    let depth = layers[DEPTH].to_u64()
+    for i in 0..TILE_COUNT { keep(mut memory, tree, layers[TILES + i], GIANT_LEVEL) }
+    for k in 0..depth {
+        let at = FIRST + k * LAYER_WORDS
+        keep(mut memory, tree, layers[at + PATCH], PATCH_LEVEL)
+        keep(mut memory, tree, layers[at + PREVIOUS], PATCH_LEVEL)
+        keep(mut memory, tree, layers[at + NEW], PATCH_LEVEL)
+    }
+
+    // A node is always made after its squares, so those have their new numbers by the time that it
+    // moves.
+    let used: u32 = 1
+    for id in 1..memory[USED] {
+        let kind = memory[tree.squares + id.to_u64()]
+        if kind == 0 { continue }
+        let to = HEADER + used.to_u64() * NODE_WORDS
+        for word in 0u64..4 {
+            let value = field(memory, id, word)
+            memory[to + word] = if kind == KEEP_LEAF {
+                value
+            } else {
+                memory[tree.squares + value.to_u64()]
+            }
+        }
+        memory[to + FULL] = NONE
+        memory[to + NEXT] = kind
+        memory[tree.squares + id.to_u64()] = used
+        used += 1
+    }
+    for i in 0..TILE_COUNT { renumber(memory, tree, mut layers, TILES + i) }
+    for k in 0..depth {
+        let at = FIRST + k * LAYER_WORDS
+        renumber(memory, tree, mut layers, at + PATCH)
+        renumber(memory, tree, mut layers, at + PREVIOUS)
+        renumber(memory, tree, mut layers, at + NEW)
+    }
+
+    forget(mut memory, tree)
+    memory[USED] = used
+    for id in 1..used {
+        let at = HEADER + id.to_u64() * NODE_WORDS
+        let square = (memory[at], memory[at + 1], memory[at + 2], memory[at + 3])
+        let slot = if memory[at + NEXT] == KEEP_LEAF {
+            tree.leaves + (hash(square) & (tree.nodes / 4 - 1))
+        } else {
+            tree.squares + (hash(square) & (tree.nodes - 1))
+        }
+        memory[at + NEXT] = memory[slot]
+        memory[slot] = id
+    }
+    std.slice.fill(mut layers[COUNTS..], 0)
+}
+
+priv const KEEP_LEAF: u32 = 1
+priv const KEEP_SQUARE: u32 = 2
+
+priv fn keep(mut memory: [u32], tree: Tree, id: u32, level: u32) {
+    if id == NONE || memory[tree.squares + id.to_u64()] != 0 { return }
+    if level == LEAF_LEVEL {
+        memory[tree.squares + id.to_u64()] = KEEP_LEAF
+        return
+    }
+    memory[tree.squares + id.to_u64()] = KEEP_SQUARE
+    for word in 0u64..4 { keep(mut memory, tree, field(memory, id, word), level - 1) }
+}
+
+priv fn renumber(memory: [u32], tree: Tree, mut layers: [u32], at: u64) {
+    if layers[at] != NONE { layers[at] = memory[tree.squares + layers[at].to_u64()] }
+}
+
+/// Draws a square part of a layer. Each pixel is a square of 2^zoom cells, and the more of them are
+/// alive, the less transparent it is. `up` is 0 for the last layer, and 1 for the one above it.
+///
+/// `row` and `col` are where the picture starts, in pixels from the corner of the giant cell that we
+/// look into. `color` has its highest byte free, for how opaque a pixel is.
+pub fn zoom_draw(
+    memory: [u32],
+    mut layers: [u32],
+    mut picture: [u32],
+    side: u32,
+    up: u32,
+    row: i32,
+    col: i32,
+    zoom: u32,
+    color: u32,
+) {
+    std.slice.fill(mut picture, color)
+    let last = FIRST + (layers[DEPTH] - 1).to_u64() * LAYER_WORDS
+    let at = last - up.to_u64() * LAYER_WORDS
+    // While giant cells still show the generation before, so does the layer above.
+    let is_early = up == 1 && zoom_is_early(layers)
+    let is_previous = is_early && layers[at + PREVIOUS] != NONE
+    let patch = layers[at + if is_previous { PREVIOUS } else { PATCH }]
+    if patch == NONE { return }
+    let giant = GIANT_SIDE >> zoom.to_i64()
+    let part = Part {
+        row: row.to_i64() + place(layers, at + AT_ROW) * giant,
+        col: col.to_i64() + place(layers, at + AT_COL) * giant,
+        side: side.to_i64(),
+        zoom,
+        color,
+    }
+    draw_node(memory, mut layers, mut picture, part, patch, PATCH_LEVEL, 0, 0)
+}
+
+@derive(Copy)
+priv struct Part {
+    row: i64
+    col: i64
+    side: i64
+    zoom: u32
+    color: u32
+}
+
+priv fn draw_node(
+    memory: [u32],
+    mut layers: [u32],
+    mut picture: [u32],
+    part: Part,
+    id: u32,
+    level: u32,
+    row: i64,
+    col: i64,
+) {
+    let size = std.num.max((1i64 << level.to_i64()) >> part.zoom.to_i64(), 1)
+    if row >= part.row + part.side
+        || col >= part.col + part.side
+        || row + size <= part.row
+        || col + size <= part.col {
+        return
+    }
+    let alive = count_alive(memory, mut layers, id, level)
+    if alive == 0 { return }
+
+    if level == part.zoom {
+        // Few cells are alive even in the busiest places, so this makes them darker.
+        let share = alive.to_f64() / side(2 * level).to_f64() * 3.5
+        let shade = std.num.min(share.sqrt() * share.sqrt().sqrt(), 1.0)
+        paint(mut picture, part, row, col, (shade * 255.0).to_u32())
+        return
+    }
+    if level == LEAF_LEVEL {
+        let bits = alive_bits(memory, id)
+        let shade: u32 = if part.zoom == 0 { 255 } else if part.zoom == 1 { 160 } else { 90 }
+        for i in 0i64..64 {
+            if (bits >> i.to_u64()) & 1 == 1 {
+                let r = row + ((i / 8) >> part.zoom.to_i64())
+                let c = col + ((i % 8) >> part.zoom.to_i64())
+                paint(mut picture, part, r, c, shade)
+            }
+        }
+        return
+    }
+    let half = size / 2
+    draw_node(memory, mut layers, mut picture, part, field(memory, id, NW), level - 1, row, col)
+    draw_node(
+        memory, mut layers, mut picture, part, field(memory, id, NE), level - 1, row, col + half,
+    )
+    draw_node(
+        memory, mut layers, mut picture, part, field(memory, id, SW), level - 1, row + half, col,
+    )
+    draw_node(
+        memory, mut layers, mut picture, part, field(memory, id, SE), level - 1, row + half,
+        col + half,
+    )
+}
+
+/// Makes a pixel more opaque.
+priv fn paint(mut picture: [u32], part: Part, row: i64, col: i64, shade: u32) {
+    let r = row - part.row
+    let c = col - part.col
+    if r < 0 || c < 0 || r >= part.side || c >= part.side { return }
+    let i = (r * part.side + c).to_u64()
+    picture[i] = part.color | (std.num.min((picture[i] >> 24) + shade, 255) << 24)
+}
+
+priv fn count_alive(memory: [u32], mut layers: [u32], id: u32, level: u32) -> u32 {
+    let at = COUNTS + id.to_u64()
+    if layers[at] == 0 {
+        let alive: u32 = 0
+        if level == LEAF_LEVEL {
+            let bits = alive_bits(memory, id)
+            while bits != 0 {
+                bits = bits & (bits - 1)
+                alive += 1
+            }
+        } else {
+            for word in 0u64..4 {
+                alive += count_alive(memory, mut layers, field(memory, id, word), level - 1)
+            }
+        }
+        layers[at] = alive + 1
+    }
+    layers[at] - 1
+}

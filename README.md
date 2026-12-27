@@ -2,7 +2,7 @@
 
 [Conway's Game of Life](https://en.wikipedia.org/wiki/Conway%27s_Game_of_Life) in WebAssembly, written in Go and in [Blood](https://github.com/anomalyco/blood).
 
-Try it at https://acifani.github.io/vita/. You can switch between Go and Blood in the middle of a game, and turn on [hashlife](docs/hashlife.md) under "Engine options".
+Try it at https://acifani.github.io/vita/. You can switch between Go and Blood in the middle of a game, and turn on [hashlife](docs/hashlife.md) under "Engine options". With Blood, you can zoom into a cell to see [a game inside it](docs/zoom.md).
 
 ## Use it in your project
 
@@ -61,3 +61,7 @@ blood pkg add github:acifani/vita@blood-v0.2.0 --path=blood/vita/hashlife --name
 ## Related
 
 Vita is also used in [Cloudlife](https://github.com/deadprogram/cloudlife), and shown in the 2024 GoLab talk [Closing keynote: "Life, the Universe, and everything GO" - Ron Evans](https://www.youtube.com/watch?v=GkS7iLYcRsM).
+
+## License
+
+[MIT](LICENSE), except for [`public/giant-cell`](public/giant-cell/README.txt). That folder has Brice Due's OTCA metapixel, which comes from [Golly](https://golly.sourceforge.io) and is under the GNU General Public License, version 2 or later. Only the website uses it.

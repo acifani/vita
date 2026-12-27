@@ -1,0 +1,79 @@
+/// The games inside the cells, for the website. See `zoom.blood` in `vita.hashlife` for what each
+/// function does. JavaScript owns the memory, like in `vita.web`.
+namespace vita.web.zoom
+
+@export("vita_memory_len")
+pub fn vita_memory_len(nodes: u32) -> u32 { vita.hashlife.memory_len(nodes.to_u64()).to_u32() }
+
+@export("vita_layers_len")
+pub fn vita_layers_len(nodes: u32) -> u32 {
+    vita.hashlife.zoom_layers_len(nodes.to_u64()).to_u32()
+}
+
+@export("vita_start")
+pub fn vita_start(mut memory: [u32], mut layers: [u32], tiles: [u16]) {
+    vita.hashlife.zoom_start(mut memory, mut layers, tiles)
+}
+
+@export("vita_enter")
+pub fn vita_enter(mut layers: [u32], row: u32, col: u32) {
+    vita.hashlife.zoom_enter(mut layers, row, col)
+}
+
+@export("vita_leave")
+pub fn vita_leave(mut layers: [u32]) { vita.hashlife.zoom_leave(mut layers) }
+
+@export("vita_move")
+pub fn vita_move(mut layers: [u32], rows: i32, cols: i32, reach: u32) {
+    vita.hashlife.zoom_move(mut layers, rows, cols, reach)
+}
+
+@export("vita_prepare")
+pub fn vita_prepare(
+    mut memory: [u32],
+    mut layers: [u32],
+    now: [u8],
+    before: [u8],
+    width: u32,
+) -> u32 {
+    vita.hashlife.zoom_prepare(mut memory, mut layers, now, before, width.to_u64())
+}
+
+@export("vita_is_ready")
+pub fn vita_is_ready(layers: [u32]) -> u32 {
+    if vita.hashlife.zoom_is_ready(layers) { 1 } else { 0 }
+}
+
+@export("vita_is_early")
+pub fn vita_is_early(layers: [u32]) -> u32 {
+    if vita.hashlife.zoom_is_early(layers) { 1 } else { 0 }
+}
+
+@export("vita_restart")
+pub fn vita_restart(mut layers: [u32]) { vita.hashlife.zoom_restart(mut layers) }
+
+@export("vita_row")
+pub fn vita_row(layers: [u32], layer: u32) -> u32 { vita.hashlife.zoom_row(layers, layer) }
+
+@export("vita_col")
+pub fn vita_col(layers: [u32], layer: u32) -> u32 { vita.hashlife.zoom_col(layers, layer) }
+
+@export("vita_advance")
+pub fn vita_advance(mut memory: [u32], mut layers: [u32], count: u32) -> u32 {
+    vita.hashlife.zoom_advance(mut memory, mut layers, count)
+}
+
+@export("vita_draw")
+pub fn vita_draw(
+    memory: [u32],
+    mut layers: [u32],
+    mut picture: [u32],
+    side: u32,
+    up: u32,
+    row: i32,
+    col: i32,
+    zoom: u32,
+    color: u32,
+) {
+    vita.hashlife.zoom_draw(memory, mut layers, mut picture, side, up, row, col, zoom, color)
+}

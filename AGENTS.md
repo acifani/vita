@@ -10,6 +10,7 @@ Conway's Game of Life in WebAssembly, in Go and in [Blood](https://github.com/an
 - `blood/vita`: the Blood library. Other projects add it, so keep its public names working. Keep native code and `@export` in `blood/web`: a library that has them needs its users' approval.
 - `blood/vita/hashlife`: a second public Blood package, `vita.hashlife`, under the same constraints. Its `Universe` has the same methods as `vita.Universe`. Change both together.
 - `blood/web`, `blood/web/hashlife`: the website's engines in Blood. They export the same functions, and `hashlife` adds `vita_sync`. Exports can't keep state between calls, so JavaScript owns the memory.
+- `blood/vita/hashlife/zoom.blood`, `blood/web/zoom`, `public/zoom.js`, `public/giant-cell`: the game inside each cell, which the website shows when you zoom in with Blood. Read `docs/zoom.md` before changing any of them. `public/giant-cell` is GPL, so only the website can use it.
 - `workspace.blood`: must stay at the top of the repository, or other projects can't add `vita.hashlife`.
 - `public`: the website. `engines.js` gives all the builds one interface.
 
@@ -21,7 +22,7 @@ You need Go, [TinyGo](https://tinygo.org/getting-started/install/), Blood with `
 
 ```shell
 make test          # test the Go and Blood code
-make test_engines  # build all the engines and check that they play the same games
+make test_engines  # build the engines and the zoom, and check that they play the same games
 make run           # build and serve the website on http://localhost:8080
 ```
 
