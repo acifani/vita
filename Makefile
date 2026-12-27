@@ -33,7 +33,7 @@ SIMD = -tags=simd -opt=2 -llvm-features=+simd128
 SAFE = -gc=conservative
 # Never frees memory, and doesn't check slice indexes, so a bug can corrupt
 # memory instead of stopping the game. Advancing must not allocate anything. What
-# leaks is up to about 100 KB when the grid changes size, and a little when a
+# leaks is up to about 1.5 MB when the grid changes size, and a little when a
 # figure is added.
 UNSAFE = -gc=leaking -nobounds
 

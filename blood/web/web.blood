@@ -38,7 +38,13 @@ pub fn rule_for(id: u32) -> vita.Rule {
     }
 }
 
-pub fn figure_for(id: u32) -> vita.Figure { if id == 0 { vita.GLIDER } else { vita.PULSAR } }
+pub fn figure_for(id: u32) -> vita.Figure {
+    match id {
+        1 => vita.PULSAR
+        2 => vita.GLIDER_GUN
+        _ => vita.GLIDER
+    }
+}
 
 @export("vita_toggle")
 pub fn vita_toggle(mut cells: [u8], width: u32, row: u32, col: u32) {

@@ -73,7 +73,7 @@ test("a new size starts empty and keeps the rule", async () => {
     const [go, ...others] = engines;
     for (const engine of engines) engine.setRule("seeds");
 
-    for (const [height, width] of [[176, 176], [10, 13], [88, 88]]) {
+    for (const [height, width] of [[704, 704], [10, 13], [88, 88]]) {
         for (const engine of engines) {
             engine.randomize(50);
             engine.resize(height, width);
@@ -96,7 +96,7 @@ test("clicks do the same, also at the edges", async () => {
     const [go, ...others] = engines;
     for (const row of [0, 1, 20, HEIGHT - 1]) {
         for (const column of [0, 1, 20, WIDTH - 1]) {
-            for (const action of ["toggle", "glider", "pulsar"]) {
+            for (const action of ["toggle", "glider", "pulsar", "gun"]) {
                 for (const engine of engines) {
                     if (action === "toggle") engine.toggle(row, column);
                     else engine.place(action, row, column);
@@ -147,6 +147,6 @@ test("randomize fills about as many cells", async () => {
         assert.equal(alive(engine), 0);
         engine.randomize(50);
         const share = alive(engine) / (HEIGHT * WIDTH);
-        assert.ok(share > 0.3 && share < 0.5, `${share} of the cells are alive`);
+        assert.ok(share > 0.43 && share < 0.57, `${share} of the cells are alive`);
     }
 });

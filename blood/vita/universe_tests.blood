@@ -48,10 +48,10 @@ test "randomize follows the percentage" {
     let random = std.rand.seeded(1)
     u.randomize(0, mut random)
     assert cells_of(u) == Vec.filled<u8>(2500, DEAD)
-    u.randomize(101, mut random)
+    u.randomize(100, mut random)
     assert cells_of(u) == Vec.filled<u8>(2500, ALIVE)
     u.randomize(50, mut random)
     let alive: u64 = 0
     for cell in cells_of(u) { alive += cell.to_u64() }
-    assert alive > 750 && alive < 1250
+    assert alive > 1050 && alive < 1450
 }

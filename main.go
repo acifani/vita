@@ -75,8 +75,11 @@ func toggle(row, column uint32) {
 //go:wasmexport place
 func place(id, row, column uint32) {
 	figure := game.Glider()
-	if id == 1 {
+	switch id {
+	case 1:
 		figure = game.Pulsar()
+	case 2:
+		figure = game.GliderGun()
 	}
 	universe.SetRectangle(row-figure.DeltaX(), column-figure.DeltaY(), figure.Values())
 }

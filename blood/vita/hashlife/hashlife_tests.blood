@@ -108,6 +108,6 @@ test "randomize replaces what was there" {
     let random = std.rand.seeded(1)
     u.randomize(50, mut random)
     u.advance(3, vita.CONWAY)
-    u.randomize(101, mut random)
+    u.randomize(100, mut random)
     assert cells_of(u) == Vec.filled(2500, vita.ALIVE)
 }
