@@ -48,7 +48,8 @@
         }
 
         /* Here one finger is for the grid too. */
-        body:has(#draw:checked, #move:checked) canvas {
+        body:has(#draw:checked, #move:checked) canvas,
+        canvas.inside {
             touch-action: none;
         }
 
@@ -56,7 +57,8 @@
             cursor: crosshair;
         }
 
-        body:has(#move:checked) canvas {
+        body:has(#move:checked) canvas,
+        body canvas.inside.inside {
             cursor: grab;
         }
 
@@ -72,6 +74,10 @@
             display: flex;
             align-items: center;
             gap: 0.5rem;
+        }
+
+        .zoom button {
+            white-space: nowrap;
         }
 
         .zoom span {
@@ -464,11 +470,12 @@
             }
         }
     </style>
-    <link rel="modulepreload" href="./engines.js?v=ccbe6434">
-    <link rel="modulepreload" href="./drip.js?v=ccbe6434">
-    <link rel="preload" href="./vita.wasm?v=ccbe6434" as="fetch" crossorigin>
-    <script src="./wasm_exec.js?v=ccbe6434"></script>
-    <script type="module" src="./index.js?v=ccbe6434"></script>
+    <link rel="modulepreload" href="./engines.js?v=e2534c03">
+    <link rel="modulepreload" href="./drip.js?v=e2534c03">
+    <link rel="modulepreload" href="./zoom.js?v=e2534c03">
+    <link rel="preload" href="./vita.wasm?v=e2534c03" as="fetch" crossorigin>
+    <script src="./wasm_exec.js?v=e2534c03"></script>
+    <script type="module" src="./index.js?v=e2534c03"></script>
 </head>
 
 <body>
@@ -480,6 +487,12 @@
                 rel="noopener noreferrer">Conway's Game of Life</a>
             with WebAssembly, in <a href="https://go.dev" target="_blank" rel="noopener noreferrer">Go</a> and in
             <a href="https://blood-lang.org" target="_blank" rel="noopener noreferrer">Blood</a>, written by <a href="https://alessandrocifani.com">Alessandro Cifani</a>.
+        </p>
+
+        <p>
+            With Blood, you can zoom into a cell to see a game inside it. That game is Brice Due's
+            <a href="https://conwaylife.com/wiki/OTCA_metapixel" target="_blank" rel="noopener noreferrer">OTCA metapixel</a>
+            (<a href="./giant-cell/README.txt">license</a>).
         </p>
 
         <p><a href="https://github.com/acifani/vita">Source code</a></p>
@@ -494,6 +507,7 @@
                 <button id="zoom-out" aria-label="Zoom out">&minus;</button>
                 <span id="zoom-text"></span>
                 <button id="zoom-in" aria-label="Zoom in">+</button>
+                <button id="zoom-all">Show all</button>
             </div>
         </div>
     </main>

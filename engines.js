@@ -19,14 +19,14 @@ const load = (file, imports) =>
 
 // Each one takes a height and a width.
 export const loaders = {
-    go: goLoader("./vita.wasm?v=ccbe6434"),
-    "go-simd": goLoader("./vita-simd.wasm?v=ccbe6434"),
-    "go-unsafe": goLoader("./vita-unsafe.wasm?v=ccbe6434"),
-    "go-simd-unsafe": goLoader("./vita-simd-unsafe.wasm?v=ccbe6434"),
-    "go-hashlife": goLoader("./vita-hashlife.wasm?v=ccbe6434"),
-    "go-hashlife-unsafe": goLoader("./vita-hashlife-unsafe.wasm?v=ccbe6434"),
-    blood: bloodLoader("./vita-blood.wasm?v=ccbe6434"),
-    "blood-hashlife": bloodLoader("./vita-blood-hashlife.wasm?v=ccbe6434"),
+    go: goLoader("./vita.wasm?v=e2534c03"),
+    "go-simd": goLoader("./vita-simd.wasm?v=e2534c03"),
+    "go-unsafe": goLoader("./vita-unsafe.wasm?v=e2534c03"),
+    "go-simd-unsafe": goLoader("./vita-simd-unsafe.wasm?v=e2534c03"),
+    "go-hashlife": goLoader("./vita-hashlife.wasm?v=e2534c03"),
+    "go-hashlife-unsafe": goLoader("./vita-hashlife-unsafe.wasm?v=e2534c03"),
+    blood: bloodLoader("./vita-blood.wasm?v=e2534c03"),
+    "blood-hashlife": bloodLoader("./vita-blood-hashlife.wasm?v=e2534c03"),
 };
 
 function goLoader(file) {
